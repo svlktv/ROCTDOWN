@@ -1,0 +1,36 @@
+{
+  "version": 2,
+  "rules": [
+    {
+      "source_path": "Справочник.Демонстрация.Код",
+      "action": "keep",
+      "match_kind": "exact_source",
+      "use_for_dictionary": false,
+      "token_category": ""
+    },
+    {
+      "source_path": "Справочник.Демонстрация.Имя",
+      "action": "anonymize",
+      "match_kind": "exact_source",
+      "use_for_dictionary": false,
+      "token_category": "PER"
+    },
+    {
+      "source_path": "Документ.ТестовыйЗаказ.Строки.Заметка",
+      "action": "anonymize",
+      "match_kind": "exact_source",
+      "use_for_dictionary": false,
+      "token_category": "STR"
+    }
+  ],
+  "regex_rules": [
+    {
+      "enabled": true,
+      "pattern": "DEMO-[0-9]{3}",
+      "category": "STR",
+      "description": "Синтетический идентификатор"
+    }
+  ],
+  "aggressive_mode": true,
+  "confirmation_mode": true
+}
