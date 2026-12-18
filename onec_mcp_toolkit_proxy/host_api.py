@@ -34,10 +34,21 @@ async def register_host(request):
         anon_confirm = body.get('anon_confirm', False)
         if type(anon_confirm) is not bool:
             raise ValueError('Invalid confirmation policy')
+        from .config import settings
+        profile = body.get('ordinary_profile')
+        ordinary_reply = {}
+        if profile is not None:
+            if profile != 'read-only-v1' or channel_of(request) != 'ordinary-upp':
+                raise ValueError('Unsupported ordinary-form profile')
+            if set(tools) not in ({'get_metadata'}, {'get_metadata', 'execute_query'}):
+                raise ValueError('Unsupported ordinary-form capabilities')
+            protected_queries = settings.anonymization_enabled and 'execute_query' in settings.anonymization_tools
+            if 'execute_query' in tools and not protected_queries:
+                return JSONResponse({'error': 'Query anonymization must be enabled for this ordinary form'}, status_code=400)
+            ordinary_reply = {'ordinary_query_anonymization': bool(protected_queries)}
         owner = consumer_registry.bind(channel_of(request), 'server_host', identity, frozenset(tools), anon_confirm)
         consumer_registry.record_activity(owner)
         channel_command_queue._channels.setdefault(owner.channel, CommandQueue())
-        from .config import settings
         # Do not hand out a lease until cold model imports have finished. Some
         # native imports hold the GIL even in a worker thread; an already waiting
         # short 1C poll could otherwise time out before its handler starts.
@@ -48,7 +59,7 @@ async def register_host(request):
             consumer_registry.check(owner)
         return JSONResponse({'version': 1, 'finalization_owner': 'proxy', 'lease': owner.lease,
                              'generation': owner.generation, 'anonymization': settings.anonymization_enabled,
-                             'format': settings.response_format})
+                             'format': settings.response_format, **ordinary_reply})
     except ConsumerChanged as exc:
         return JSONResponse({'error': str(exc)}, status_code=409)
     except (ValueError, TypeError, AttributeError):
