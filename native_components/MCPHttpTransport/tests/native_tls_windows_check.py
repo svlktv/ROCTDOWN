@@ -1,5 +1,6 @@
 #!/usr/bin/env python3
 """Windows-specific DACL check plus the existing synthetic TLS matrix."""
+import os
 from pathlib import Path
 import secrets
 import subprocess
@@ -21,6 +22,17 @@ def main(exe):
         name=f"{tests.DNS}:{port}"
         # This is an ephemeral synthetic key, not operator-installed material.
         subprocess.run(["icacls",str(key),"/grant","*S-1-1-0:(R)"],check=True,stdout=subprocess.DEVNULL)
+        check=r"""
+$acl = Get-Acl -LiteralPath $env:ROCTDOWN_SYNTHETIC_ACL_FILE
+$rules = $acl.GetAccessRules($true,$false,[System.Security.Principal.SecurityIdentifier])
+$world = @($rules | Where-Object {
+  $_.IdentityReference.Value -eq 'S-1-1-0' -and $_.AccessControlType -eq 'Allow' -and
+  ($_.FileSystemRights -band [System.Security.AccessControl.FileSystemRights]::ReadData) -ne 0
+})
+if ($world.Count -lt 1) { throw 'Synthetic key lacks expected Everyone ReadData ACE.' }
+"""
+        subprocess.run(["pwsh","-NoProfile","-NonInteractive","-Command",check],check=True,
+                       env={**os.environ,"ROCTDOWN_SYNTHETIC_ACL_FILE":str(key)})
         tests.refusal(exe,port,name,cert,key,token,"Everyone-read key refused")
         print("PASS: synthetic private key with Everyone read permission refused.")
     tests.main(exe)

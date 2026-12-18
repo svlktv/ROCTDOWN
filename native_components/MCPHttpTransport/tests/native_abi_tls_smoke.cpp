@@ -50,7 +50,10 @@ int main(int argc,char** argv) {
         auto bind=wide(argv[1]),auth=wide(argv[3]),cert=wide(argv[4]),key=wide(argv[5]),bearer=wide(token);
         auto port=int_arg(std::stoi(argv[2]));
         auto check_legacy=[&](const std::string& method) {
-            tVariant args[]={port,string_arg(bind)};
+            // Use an explicit different loopback address in the legacy-binding check,
+            // independent of the platform's address for positive conformance traffic.
+            auto noncanonical=wide("127.0.0.2");
+            tVariant args[]={port,string_arg(noncanonical)};
             require(!ok(call(*c,method,args,2)),"Legacy plaintext Start accepted noncanonical loopback bind");
         };
         check_legacy("Start");check_legacy("StartQueued");

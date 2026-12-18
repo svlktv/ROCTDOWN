@@ -13,7 +13,7 @@ import sys
 import tempfile
 
 ROOT=Path(__file__).resolve().parent
-HOST="127.0.0.2"
+HOST="127.0.0.1" if sys.platform=="win32" else "127.0.0.2"
 DNS="roctdown-tls.test"
 
 def port():
@@ -43,11 +43,29 @@ def refusal(exe,portno,authority,cert,key,token_file,label,bind=HOST):
     p=subprocess.run([str(exe),bind,str(portno),authority,str(cert),str(key),str(token_file),"negative"],
                      cwd=exe.parent,check=True,timeout=12,capture_output=True,text=True)
     assert p.stdout.strip()=="refused",label
+    require_no_listener(portno)
+
+
+def require_no_listener(portno):
     try:
-        with socket.create_connection((HOST,portno),timeout=1):
-            raise AssertionError("Unexpected listener on invalid TLS setup")
+        with socket.create_connection((HOST,portno),timeout=4):
+            raise AssertionError("Unexpected listener on synthetic endpoint")
     except ConnectionRefusedError:
-        pass
+        return
+    except TimeoutError:
+        if sys.platform!="win32":
+            raise
+        # A Windows firewall/kernel timeout alone is inconclusive. The child has
+        # returned and this exclusive listener must acquire the same endpoint;
+        # then prove that known-good local traffic actually reaches it.
+        with socket.socket() as probe:
+            probe.setsockopt(socket.SOL_SOCKET,socket.SO_EXCLUSIVEADDRUSE,1)
+            probe.settimeout(4)
+            probe.bind((HOST,portno))
+            probe.listen(1)
+            with socket.create_connection((HOST,portno),timeout=4):
+                accepted,_=probe.accept()
+                accepted.close()
 
 def stop(p):
     if p.poll() is None: p.terminate()
@@ -121,11 +139,8 @@ def main(exe):
             assert status==200 and data==b'{"synthetic":true}' and tls in ("TLSv1.2","TLSv1.3")
             out,errs=child.communicate(input="response-received\n",timeout=10)
             assert child.returncode==0 and out.splitlines()==["event 1","stopped-rebound-stopped"],(out,errs)
-            try:
-                request(p,c,name,token)
-                raise AssertionError("Stop left a listener")
-            except ConnectionRefusedError:
-                results.append("stop and rebind exact same endpoint")
+            require_no_listener(p)
+            results.append("stop and rebind exact same endpoint")
             results+=["exactly one authorized event delivered through NativeAPI",
                       "authorization/bearer absent from encoded NativeAPI event"]
             print(json.dumps({"result":"PASS","TLS":tls,"checks":results,"1C":False,"test":sys.platform+" synthetic loopback only"}))
