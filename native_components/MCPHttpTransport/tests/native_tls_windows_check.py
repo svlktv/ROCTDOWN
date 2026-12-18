@@ -13,7 +13,8 @@ import native_tls_check as tests
 def main(exe):
     if sys.platform != "win32":
         raise RuntimeError("The test targets a disposable Windows x64 worker.")
-    with tempfile.TemporaryDirectory(prefix="roctdown-tls-acl-") as work:
+    with tempfile.TemporaryDirectory(prefix="roctdown-tls-acl-",
+                                     dir=os.getenv("ROCTDOWN_TLS_FIXTURE_ROOT")) as work:
         d=Path(work)
         cert,key,token=(d/n for n in ("cert.pem","key.pem","fixture-secret"))
         tests.generate(cert,key)

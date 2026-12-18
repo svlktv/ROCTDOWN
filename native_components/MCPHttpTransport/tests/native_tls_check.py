@@ -86,7 +86,8 @@ def request(portno,context,authority,header="",*,method="POST",path="/mcp",extra
         con.close()
 
 def main(exe):
-    with tempfile.TemporaryDirectory(prefix="roctdown-native-tls-smoke-") as work:
+    with tempfile.TemporaryDirectory(prefix="roctdown-native-tls-smoke-",
+                                     dir=os.getenv("ROCTDOWN_TLS_FIXTURE_ROOT")) as work:
         d=Path(work); cert=d/"cert.pem"; key=d/"key.pem"; other=d/"other.pem"; other_key=d/"other-key.pem"
         generate(cert,key);generate(other,other_key)
         token=secrets.token_urlsafe(32); tok=d/"credential"
@@ -108,10 +109,20 @@ def main(exe):
             symlink=d/"symlink.pem";symlink.symlink_to(key)
             refusal(exe,p,name,cert,symlink,tok,"key symlink")
             results+=["unsafe key permissions","key symlink"]
+        # No accepted socket from a negative assertion may own the positive
+        # test endpoint in TIME_WAIT on Windows. Allocate a fresh port.
+        p=port()
+        name=f"{DNS}:{p}"
         child=subprocess.Popen([str(exe),HOST,str(p),name,str(cert),str(key),str(tok),"once"],
                                stdin=subprocess.PIPE,stdout=subprocess.PIPE,stderr=subprocess.PIPE,cwd=exe.parent,text=True)
         try:
-            assert child.stdout.readline().strip()=="running","did not launch NativeAPI"
+            first=child.stdout.readline().strip()
+            if first!="running":
+                out,err=child.communicate(timeout=8)
+                # The synthetic host only emits fixed status strings; no key/token contents.
+                raise AssertionError(
+                  f"Synthetic NativeAPI startup failed: status={first[:100]!r}, "
+                  f"exit={child.returncode!r}, detail={err[:250]!r}")
             try:
                 request(p,ssl.create_default_context(),name)
                 raise AssertionError("Untrusted certificate accepted")

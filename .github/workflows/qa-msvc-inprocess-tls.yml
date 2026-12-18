@@ -57,3 +57,16 @@ jobs:
             ${{ runner.temp }}/roctdown-msvc/native/Release/MCPHttpTransport.dll
           if-no-files-found: error
           retention-days: 5
+      - name: Preserve diagnostic build on test failure (not eligible for release)
+        if: failure()
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        with:
+          name: unverified-diagnostic-do-not-publish
+          path: |
+            ${{ runner.temp }}/roctdown-msvc/headers.txt
+            ${{ runner.temp }}/roctdown-msvc/exports.txt
+            ${{ runner.temp }}/roctdown-msvc/imports.txt
+            ${{ runner.temp }}/roctdown-msvc/native/Release/MCPHttpTransport.dll
+            ${{ runner.temp }}/roctdown-msvc/native/Release/roctdown_tls_windows_loader.exe
+          if-no-files-found: warn
+          retention-days: 2

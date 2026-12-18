@@ -84,6 +84,12 @@ if ((($exports | Sort-Object) -join ',') -cne 'DestroyObject,GetClassNames,GetCl
 $test = Join-Path $out 'Release/roctdown_tls_windows_loader.exe'
 & $test --check-load
 if ($LASTEXITCODE -ne 0) { throw 'Win64 NativeAPI load, interface or unload test failed.' }
+$fixtureRoot = Join-Path $root 'tls-fixtures'
+$null = New-Item -ItemType Directory -Path $fixtureRoot
+for ($item=Get-Item -LiteralPath $fixtureRoot; $null -ne $item; $item=$item.Parent) {
+    if (($item.Attributes -band [IO.FileAttributes]::ReparsePoint) -ne 0) { throw 'Synthetic fixture directory has a reparse ancestor.' }
+}
+$env:ROCTDOWN_TLS_FIXTURE_ROOT = $fixtureRoot
 & python.exe (Join-Path $native 'tests/native_tls_windows_check.py') $test
 if ($LASTEXITCODE -ne 0) { throw 'Synthetic TLS smoke failed.' }
 Get-FileHash -LiteralPath (Join-Path $out 'Release/MCPHttpTransport.dll') -Algorithm SHA256 |
