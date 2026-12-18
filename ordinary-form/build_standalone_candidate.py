@@ -26,6 +26,7 @@ REPO = HERE.parent
 PROTOTYPE = HERE/"prototypes/standalone"
 NAME = "MCPToolkitOrdinaryStandalone"
 MODE = "ROCTDOWN_Standalone_Ordinary_QA.epf"
+QUICK_MODE = "ROCTDOWN_Ordinary_QuickStart_QA.epf"
 OPTIONS = dict(processes=1, options={"auto_include":False})
 LOCAL_FIELDS = (
     ("ПортСервера","Порт","Port",14),
@@ -45,7 +46,19 @@ def relabel(raw, title):
     raw[2][1][2] = wire(local(title))
 
 
-def generate_layout(root, tls, forms=False):
+QUICK_FIELDS = (
+    ("СостояниеСервера","Состояние","Status",14),
+    ("АдресДляMCP","Адрес для MCP-клиента","MCP client endpoint",62),
+    ("АдресПривязки","Сетевой интерфейс","Network interface",114),
+    ("ПортСервера","Порт","Port",114),
+    ("СостояниеЗаписиMCP","Разрешить запись","Allow writes",164),
+    ("ИмяСервера","DNS-имя из TLS-сертификата","DNS name in TLS certificate",423),
+    ("ЦепочкаPEM","Файл цепочки TLS-сертификатов (PEM)","TLS certificate chain (PEM)",476),
+    ("КлючPEM","Файл закрытого TLS-ключа (PEM)","TLS private key (PEM)",529),
+)
+
+
+def generate_layout(root, tls, forms=False, quick=False):
     folder=root/"Form/ОсновнаяФорма"
     elements=get(folder/"Form.elem.json")
     form=get(folder/"Form.json")
@@ -73,7 +86,20 @@ def generate_layout(root, tls, forms=False):
         add_button(4,"Сохранение","Сохранить","СохранитьАвтономныеНастройкиMCP",(201,y,323,y+33))
     if forms:
         add_button(5,"ЛокальныеПравила","Локальные правила (черновик)","ОткрытьЛокальныеПравилаMCP",(330,y,526,y+33))
-    fields=LOCAL_FIELDS+(TLS_FIELDS if tls else ())
+    if quick:
+        elements["tree"].clear()
+        # Retain form and page internals; substitute only the main panel layout.
+        elements["data"]={k:elements["data"][k] for k in (page,"-pages-")}
+        y=578
+        add_button(2,"Подключение","Запустить","УправлениеАвтономнымMCP",(24,218,137,250))
+        add_button(3,"Копирование","Копировать","КопироватьАвтономныйMCP",(405,84,526,108))
+        add_button(4,"Сохранение","Сохранить HTTPS","СохранитьАвтономныеНастройкиMCP",(24,y,175,y+30))
+        add_button(6,"СетевойРежим","Удалённый HTTPS","СменитьРежимАвтономногоMCP",(348,218,526,250))
+        add_button(7,"КопированиеКонфигурации","Скопировать конфиг","КопироватьКонфигАвтономногоMCP",(145,218,340,250))
+        add_button(8,"ОчиститьЖурнал","Очистить журнал","ОчиститьЖурналСеансаMCP",(385,388,526,414))
+        if forms:
+            add_button(5,"ЛокальныеПравила","Локальные правила (черновик)","ОткрытьЛокальныеПравилаMCP",(331,y,526,y+32))
+    fields=QUICK_FIELDS if quick else LOCAL_FIELDS+(TLS_FIELDS if tls else ())
     bindings=[str(len(fields))]
     for i,(name,ru,en,top) in enumerate(fields):
         field,prop,label=str(10+i),str(2+i),str(30+i)
@@ -81,7 +107,12 @@ def generate_layout(root, tls, forms=False):
         add_field_label(elements,page,name,label,ru,en,top)
         for suffix in ("Label","Field"):
             elements["data"][f"{page}/{name}{suffix}"]["raw"][3][3]="390" if name=="АдресДляMCP" else "526"
-        if name=="ПортСервера":
+        if quick and name in {"ПортСервера","АдресПривязки"}:
+            left,right=(405,526) if name=="ПортСервера" else (24,390)
+            for suffix in ("Label","Field"):
+                pos=elements["data"][f"{page}/{name}{suffix}"]["raw"][3]
+                pos[1],pos[3]=str(left),str(right)
+        elif name=="ПортСервера":
             elements["data"][f"{page}/{name}Field"]["raw"][3][3]="180"
         bindings.append([field,["1",[prop]]])
     geom=form["form"][0][0]
@@ -89,6 +120,14 @@ def generate_layout(root, tls, forms=False):
     geom[1][4]=geom[1][12]=str(y+53)
     geom[2][1]=str(len(fields)+2)
     geom[2][3]=bindings
+    if quick:
+        import sys
+        sys.path.insert(0,str(HERE/"prototypes/anonymization-editor"))
+        from static_grid import add_grid
+        from build_ordinary_editor import grid_prop
+        grid_prop(elements,"ЖурналСеансаMCP",len(fields)+2)
+        add_grid(elements,form,"ТаблицаЖурналаMCP","ЖурналСеансаMCP",(24,266,526,381))
+        elements=wire(elements)
     save(folder/"Form.json",form); save(folder/"Form.elem.json",elements)
     return folder, fields
 
@@ -125,12 +164,26 @@ def tls_module(bsl):
     return bsl+"\n\n"+(PROTOTYPE/"StandaloneTLS.bsl").read_text(encoding="utf-8")
 
 
-def compose(tls, forms=False):
+def compose(tls, forms=False, quick=False):
     bsl=(PROTOTYPE/"Standalone.bsl").read_text(encoding="utf-8")
-    if tls: bsl=tls_module(bsl)
+    if quick:
+        if not tls:
+            raise ValueError("QuickStart must carry the verified TLS-enabled DLL and preserve remote HTTPS")
+        from upstream_parity import parse
+        checks=parse(bsl.encode())
+        notes=(PROTOTYPE/"QuickStart.bsl").read_text(encoding="utf-8")
+        bsl=notes+"\n\n"+"\n\n".join(checks[key].src for key in
+            ("проверитьпортавтономногоmcp","проверитьсеансовыйтокенmcp"))
+        bsl+="\n\n"+(PROTOTYPE/"StandaloneTLS.bsl").read_text(encoding="utf-8")
+    elif tls:
+        bsl=tls_module(bsl)
     if forms:
-        bsl=replace_once(bsl,"    Активен = ВстроенныйКонтекстMCP <> Неопределено Или НеПодтвержденаОстановкаMCP;",
-            "    Активен = ВстроенныйКонтекстMCP <> Неопределено Или НеПодтвержденаОстановкаMCP;\n    ЭлементыФормы.ЛокальныеПравила.Доступность = Не Активен;")
+        anchor="    Активен = ВстроенныйКонтекстMCP <> Неопределено Или НеПодтвержденаОстановкаMCP;"
+        if quick:
+            extra="\n    ЭлементыФормы.ЛокальныеПравила.Видимость = НастройкаHTTPSMCP;"
+        else:
+            extra=""
+        bsl=replace_once(bsl,anchor,anchor+extra+"\n    ЭлементыФормы.ЛокальныеПравила.Доступность = Не Активен;")
         bsl+="\n\n"+(PROTOTYPE/"OpenLocalEditor.bsl").read_text(encoding="utf-8")
     backend=(HERE/"prototypes/embedded/EmbeddedBackend.bsl").read_text(encoding="utf-8")
     backend=backend.replace("MCPToolkitOrdinaryEmbedded",NAME).replace("ROCTDOWNNative","ROCTDOWNNativeStandalone")
@@ -178,7 +231,49 @@ def compose(tls, forms=False):
 КонецПроцедуры
 
 '''+backend[end:]
-    if tls:
+    if quick:
+        tls_load_start=bsl.index("    КомпонентаДоступна = ПодключитьВнешнююКомпоненту(",bsl.index("Процедура ЗапуститьHTTPSАвтономныйMCP"))
+        tls_load_end=bsl.index("    ВстроенныйТранспортMCP.RequestTimeout",tls_load_start)
+        bsl=bsl[:tls_load_start]+"    ВстроенныйТранспортMCP = ПолучитьКомпонентуАвтономногоMCP();\n"+bsl[tls_load_end:]
+        load_start=backend.index("        КомпонентаДоступна = ПодключитьВнешнююКомпоненту(")
+        load_end=backend.index("        ВстроенныйТранспортMCP.RequestTimeout",load_start)
+        backend=backend[:load_start]+"        ВстроенныйТранспортMCP = ПолучитьКомпонентуАвтономногоMCP();\n"+backend[load_end:]
+        backend=replace_once(backend,'''        Если Не ВстроенныйТранспортMCP.StartQueued(Порт, "127.0.0.1") Тогда
+            ВызватьИсключение "Не удалось открыть встроенный сервер. Проверьте порт.";
+        КонецЕсли;''','''        Если Не ВстроенныйТранспортMCP.StartQueued(Порт, "127.0.0.1") Тогда
+            Если Порт <> 6003 Или Не ВстроенныйТранспортMCP.StartQueued(0, "127.0.0.1") Тогда
+                ВызватьИсключение "Не удалось открыть локальный сервер.";
+            КонецЕсли;
+        КонецЕсли;
+        ФактическийПорт = ВстроенныйТранспортMCP.Port;
+        Если ФактическийПорт < 1 Или ФактическийПорт > 65535 Или Не ВстроенныйТранспортMCP.IsRunning Тогда
+            ВызватьИсключение "Не подтверждён локальный порт.";
+        КонецЕсли;''')
+        backend=replace_once(backend,'ВстроенныйХостMCP = "127.0.0.1:" + Формат(Порт, "ЧГ=0");',
+            'ВстроенныйХостMCP = "127.0.0.1:" + Формат(ФактическийПорт, "ЧГ=0");')
+        backend=replace_once(backend,'Процедура ОстановитьВстроенныйMCP()\n    ВстроенныйКонтекстMCP = Неопределено;',
+            'Процедура ОстановитьВстроенныйMCP()\n    СеансовыйКонфигТокенMCP = "";\n    ВстроенныйКонтекстMCP = Неопределено;')
+        first=backend.index('    Если Данные.method = "GET" И Данные.path = "/health" Тогда')
+        last=backend.index('    Если Данные.path <> "/mcp"',first)
+        backend=backend[:first]+'''    // Native TLS performs its own mandatory authentication before admission.
+    // The local path keeps the original BSL bearer check and rejects other owners/origins.
+    Если Не ОбработкаHTTPSMCP Тогда
+        Если ПустаяСтрока(ВстроенныйТокенMCP) Или Не ТокенЗапросаРазрешен(Данные, ВстроенныйТокенMCP) Тогда
+            ОтветВстроенногоMCP(Данные, 401, "{""error"":""Unauthorized""}", "", Истина);
+            Возврат;
+        КонецЕсли;
+    КонецЕсли;
+'''+backend[last:]
+        backend=replace_once(backend,'            ОтветВстроенногоMCP(Данные, 204);',
+            '            ОтветВстроенногоMCP(Данные, 204);\n            ДобавитьСобытиеЖурналаMCP("Отключение MCP-клиента", "Готово");')
+        backend=replace_once(backend,'        Результат.serverInfo.version = "0.2.0";',
+            '        Результат.serverInfo.version = "0.2.2";\n        ДобавитьСобытиеЖурналаMCP("Подключение MCP-клиента", "Готово");')
+        backend=replace_once(backend,'        Результат = Новый Структура("tools", Инструменты);',
+            '        Результат = Новый Структура("tools", Инструменты);\n        ДобавитьСобытиеЖурналаMCP("Список инструментов", "Готово");')
+        backend=replace_once(backend,'        Результат = Новый Структура("content,isError", Содержимое, Не ПолезныеДанные.success);',
+            '        Результат = Новый Структура("content,isError", Содержимое, Не ПолезныеДанные.success);\n'
+            '        ДобавитьСобытиеЖурналаMCP("Чтение метаданных", ?(ПолезныеДанные.success, "Готово", "Отклонено"));')
+    elif tls:
         # Remote production-shaped candidate contains no callable plaintext listener.
         start=backend.index("Процедура ЗапуститьВстроенныйMCP(")
         end=backend.index("Процедура ОстановитьВстроенныйMCP()")
@@ -228,11 +323,14 @@ def replace_native_payload(tree, data):
     if component_sha(tree)!=sha256(data).hexdigest(): raise ValueError("NativeAPI payload write failed")
 
 
-def package(output, tls_dll=None, tls_hash=None, profile_repo=None):
-    if output.name!=MODE or output.exists() or output.resolve().is_relative_to(REPO):
-        raise ValueError(f"Expected new {MODE} outside checkout")
+def package(output, tls_dll=None, tls_hash=None, profile_repo=None, quick=False):
+    expected_name=QUICK_MODE if quick else MODE
+    if output.name!=expected_name or output.exists() or output.resolve().is_relative_to(REPO):
+        raise ValueError(f"Expected new {expected_name} outside checkout")
     if (tls_dll is None) != (tls_hash is None): raise ValueError("Supply both TLS DLL and verified SHA-256")
     tls=tls_dll is not None
+    if quick and not tls:
+        raise ValueError("QuickStart QA requires exact TLS DLL: no downgrade of remote mode")
     forms=profile_repo is not None
     data=native_binary(tls_dll,tls_hash) if tls else None
     with tempfile.TemporaryDirectory() as td:
@@ -260,8 +358,8 @@ def package(output, tls_dll=None, tls_hash=None, profile_repo=None):
                 new=new.replace(str(uuid5(NAMESPACE_URL,s)),str(uuid5(NAMESPACE_URL,s.replace("ordinary-embedded","ordinary-standalone"))))
             if old!=new: file.write_text(new,encoding="utf-8")
         if tls: replace_native_payload(tree,data)
-        folder, fields=generate_layout(tree,tls,forms)
-        bsl,core,required=compose(tls,forms)
+        folder, fields=generate_layout(tree,tls,forms,quick)
+        bsl,core,required=compose(tls,forms,quick)
         folder.joinpath("Form.obj.bsl").write_text(bsl,encoding="utf-8")
         result=tmp/"standalone.epf"
         second=tmp/"independent-rebuild.epf"
@@ -299,13 +397,23 @@ def package(output, tls_dll=None, tls_hash=None, profile_repo=None):
         assert readback.strip()==bsl.strip()
         assert all(v=="exact" for v in verify(core,readback.encode(),required).values())
         elements=get(folders[0].with_name("Form.elem.json"))
-        assert [p["name"] for p in elements["props"][1:]]==[f[0] for f in fields]
+        assert [p["name"] for p in elements["props"][1:]]==[f[0] for f in fields]+(["ЖурналСеансаMCP"] if quick else [])
+        if quick:
+            assert [n["name"] for n in elements["tree"] if n["type"]=="Table"]==["ТаблицаЖурналаMCP"]
         registered={node["name"] for node in elements["tree"] if node["type"]=="Button"}
         expected_buttons={"Подключение","Копирование"}|({"Сохранение"} if tls else set())|({"ЛокальныеПравила"} if forms else set())
+        if quick:
+            expected_buttons|={"СетевойРежим","КопированиеКонфигурации","ОчиститьЖурнал"}
         assert registered==expected_buttons
         for prohibited in ("HTTPСоединение","execute_query","execute_code","ВыполнитьЗапрос"):
             assert prohibited.casefold() not in readback.casefold()
-        if tls:
+        if quick:
+            assert readback.count(".StartQueued(")==2
+            assert 'StartQueued(Порт, "127.0.0.1")' in readback
+            assert 'StartQueued(0, "127.0.0.1")' in readback
+            assert readback.count(".StartQueuedTLS(")==1
+            assert 'ТокенЗапросаРазрешен(Данные, ВстроенныйТокенMCP)' in readback
+        elif tls:
             assert "http://" not in readback and ".StartQueued(" not in readback
             assert readback.count(".StartQueuedTLS(")==1
             assert readback.count('ХранилищеОбщихНастроек.')==2
@@ -314,7 +422,7 @@ def package(output, tls_dll=None, tls_hash=None, profile_repo=None):
             import sys
             sys.path.insert(0,str(HERE/"prototypes/multiform-build"))
             from multiform import pack_checked_forms
-            pack_checked_forms(check,profile_repo,output,expected_owner=NAME,expected_name=MODE)
+            pack_checked_forms(check,profile_repo,output,expected_owner=NAME,expected_name=expected_name)
             return
         output.parent.mkdir(parents=True,exist_ok=True)
         with output.open("xb") as file: file.write(packaged)
@@ -328,5 +436,6 @@ if __name__=="__main__":
     p.add_argument("--tls-dll",type=Path)
     p.add_argument("--tls-sha256")
     p.add_argument("--forms",type=Path,metavar="PROFILE_REPO",help="Include the four existing ordinary helpers and open the local-only editor")
+    p.add_argument("--quick-start-qa",action="store_true",help="QA: launch locally without fields; preserve explicit HTTPS configuration")
     a=p.parse_args()
-    package(a.output,a.tls_dll,a.tls_sha256,a.forms)
+    package(a.output,a.tls_dll,a.tls_sha256,a.forms,a.quick_start_qa)
