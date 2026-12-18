@@ -10,11 +10,12 @@ import ipaddress
 import re
 import secrets
 import ssl
-import stat
 from pathlib import Path
 from urllib.parse import parse_qs, urlsplit
 
 from starlette.responses import JSONResponse
+
+from .private_files import require_private_file
 
 TOKEN = re.compile(rb"[A-Za-z0-9._~+/-]{32,160}")
 HOSTNAME = re.compile(r"(?:[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?\.)+[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?")
@@ -31,10 +32,7 @@ MAX_BODY = 256 * 1024
 BODY_SECONDS = 8
 
 def _token_file(name):
-    p=Path(name)
-    if not p.is_file(): raise ValueError("A credential file is missing.")
-    if stat.S_IMODE(p.stat().st_mode) & 0o077:
-        raise ValueError("Use a private credential file (chmod 0600).")
+    p=require_private_file(name)
     with p.open("rb") as f: value=f.read(164).rstrip(b"\r\n")
     if not TOKEN.fullmatch(value): raise ValueError("Invalid bearer credential format.")
     return value
@@ -61,8 +59,7 @@ class IngressConfig:
         key=required("HTTPS_KEY")
         if not Path(certificate).is_file() or not Path(key).is_file():
             raise ValueError("TLS certificate and key are required.")
-        if stat.S_IMODE(Path(key).stat().st_mode) & 0o077:
-            raise ValueError("TLS private key must not be group/world accessible.")
+        require_private_file(key)
         bind=ipaddress.ip_address(env.get("ROCTDOWN_HTTPS_BIND","127.0.0.1"))
         if bind.version!=4 or bind.is_unspecified or bind.is_multicast:
             raise ValueError("Set one concrete IPv4 listener (not all interfaces).")
