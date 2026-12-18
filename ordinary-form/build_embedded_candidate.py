@@ -138,7 +138,7 @@ def attach_template(root, tmp):
         file.write_text(text,encoding="utf-8")
 
 
-def main(output):
+def main(output, remote=False):
     with tempfile.TemporaryDirectory() as td:
         tmp = Path(td)
         root = write_source(tmp/"src")
@@ -161,8 +161,15 @@ def main(output):
             elem["data"][f"{page}/ПортПрокси{suffix}"]["raw"][3][3] = "341"
         elem["tree"].append({"name":"Транспорт","type":"Button","page":page})
         elem["data"][f"{page}/Транспорт"] = {"id":"15","ver":27,"page":page,"raw":raw}
-        save(elem_file,elem)
         bsl,core,methods = compose()
+        if remote:
+            from remote_client_build import remote_layout, remote_module
+            form_file = folder / "Form.json"
+            form_layout = get(form_file)
+            remote_layout(form_layout, elem)
+            save(form_file, form_layout)
+            bsl = remote_module(bsl)
+        save(elem_file,elem)
         folder.joinpath("Form.obj.bsl").write_text(bsl,encoding="utf-8")
         artifact = tmp/"native.epf"
         opts=dict(processes=1,options={"auto_include":False})
@@ -178,6 +185,12 @@ def main(output):
         statuses=verify(core,read_bsl,methods)
         assert all(v=="exact" for v in statuses.values()), statuses
         assert get(form.with_name("Form.elem.json"))["data"][f"{page}/Транспорт"]["raw"][2][2][1][2][1]=='"СменитьТранспортMCP"'
+        if remote:
+            saved = get(form.with_name("Form.elem.json"))
+            for prop in ("HTTPSАдресПрокси","ТокенХостаHTTPS"):
+                assert any(x["name"]==prop for x in saved["props"]), prop
+                assert saved["data"][f"{page}/{prop}Field"]["prop"] == prop
+            assert saved["data"][f"{page}/ПрофильПрокси"]["raw"][2][2][1][2][1] == '"УдаленныйПроксиИзменен"'
         output.write_bytes(artifact.read_bytes())
         print(f"PASS {output}: ordinary form, exact Win64 NativeAPI, {len(statuses)} original JSON-RPC/auth routines, SHA-256 {sha(output)}")
         print("Experimental; no run on 1C/UPP or guarantee of parity.")
@@ -185,4 +198,6 @@ def main(output):
 if __name__=="__main__":
     p=ArgumentParser(description=__doc__)
     p.add_argument("output",type=Path)
-    main(p.parse_args().output)
+    p.add_argument("--remote", action="store_true", help="enable explicit authenticated HTTPS workstation preset")
+    a=p.parse_args()
+    main(a.output,remote=a.remote)
