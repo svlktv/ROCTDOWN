@@ -1,9 +1,13 @@
 """Server-host handshake and fenced command delivery (protocol version 1)."""
 import math
+import re
 from starlette.responses import JSONResponse, Response
 from .channel_registry import DEFAULT_CHANNEL, CHANNEL_ID_PATTERN
 from .command_queue import channel_command_queue, CommandQueue
 from .consumer_registry import consumer_registry, ConsumerChanged, HOST_TOOLS
+
+
+ORDINARY_CHANNEL = re.compile(r"ordinary-[A-Za-z0-9_-]{1,55}", re.ASCII)
 
 
 def channel_of(request):
@@ -17,7 +21,25 @@ def host_of(request):
     return consumer_registry.require(channel_of(request), request.headers.get('X-MCP-Host-Lease', ''))
 
 
+def ordinary_capabilities():
+    from .config import settings
+    return {
+        "version": 1,
+        "ordinary_profile": "read-only-v1",
+        "ordinary_query_anonymization": settings.anonymization_enabled and "execute_query" in settings.anonymization_tools,
+        "format": settings.response_format,
+    }
+
+
 async def register_host(request):
+    return await _register_host(request)
+
+
+async def register_ordinary_host(request):
+    return await _register_host(request, ordinary_only=True)
+
+
+async def _register_host(request, *, ordinary_only=False):
     try:
         body = await request.json()
         if type(body.get('version')) is not int or body['version'] != 1 or body.get('finalization_owner') != 'proxy':
@@ -37,8 +59,9 @@ async def register_host(request):
         from .config import settings
         profile = body.get('ordinary_profile')
         ordinary_reply = {}
-        if profile is not None:
-            if profile != 'read-only-v1' or channel_of(request) != 'ordinary-upp':
+        if ordinary_only or profile is not None:
+            if (profile != 'read-only-v1' or not ORDINARY_CHANNEL.fullmatch(channel_of(request))
+                    or anon_confirm or len(tools) != len(set(tools))):
                 raise ValueError('Unsupported ordinary-form profile')
             if set(tools) not in ({'get_metadata'}, {'get_metadata', 'execute_query'}):
                 raise ValueError('Unsupported ordinary-form capabilities')
@@ -53,7 +76,9 @@ async def register_host(request):
         # native imports hold the GIL even in a worker thread; an already waiting
         # short 1C poll could otherwise time out before its handler starts.
         # Registration retries share the same owner and initialization task.
-        if settings.anonymization_enabled:
+        # For ordinary registrations initialize on the first tool call. A slow
+        # model must not hold an unacknowledged client registration open.
+        if settings.anonymization_enabled and not ordinary_only:
             from .anonymizer.registry import AnonymizerRegistry
             await AnonymizerRegistry.get_async(owner.channel)
             consumer_registry.check(owner)

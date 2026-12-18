@@ -3,5 +3,7 @@ This fork and its ordinary-form adapter are distributed under the upstream GPL-3
 at build time from ROCTUP/1c-mcp-toolkit commit ca14a987fa642c8268f77ff2b1ea78716658b1c8.
 The form-writing logic in source/layout.py is adapted from
 https://github.com/MRDK80/v8unpack-agent/blob/0a255cb8fc955e85b89e99ada03337e68bbb664c/examples/ordinary_form_hello/create_from_scratch.py
+The field and label records in source/field.py derive from the same commit,
+examples/ordinary_form_hello/contract_field.py (tested reference forms in issue #591).
 Copyright (c) 2026 Иофик Михаил (MRDK80), MIT, included at LICENSE.form-layout.
 No licensed 1C database, platform executable or UPP configuration is included.

@@ -1,12 +1,13 @@
 """Ordinary form serializer; based on MRDK80/v8unpack-agent @ 0a255cb8 (MIT).
 See NOTICE and LICENSE.form-layout. No vendor application or database needed to build.
 """
+from copy import deepcopy
 import json
 from argparse import ArgumentParser
 from pathlib import Path
 from uuid import uuid5, NAMESPACE_URL
 
-from v8unpack.v8unpack import build  # type: ignore[import-untyped]
+from source.field import add_field_label, add_string_field
 
 
 def wire(value):
@@ -192,18 +193,18 @@ def write_source(output: Path) -> Path:
         27,
         [
             18,
-            [local("MCP Toolkit · обычные формы"), 3, 3],
+            [local("ROCTDOWN · обычная форма"), 3, 3],
             panel,
-            344,
-            90,
+            550,
+            348,
             1,
             0,
             1,
             4,
             4,
             13,
-            344,
-            90,
+            550,
+            348,
             96,
         ],
         [[1], 2, ["Дочерние элементы отдельно"], [0]],
@@ -263,7 +264,7 @@ def write_source(output: Path) -> Path:
     ]
     button_style = appearance(2) + [
         14,
-        local("Подключить / отключить"),
+        local("Подключить"),
         1,
         1,
         0,
@@ -284,10 +285,10 @@ def write_source(output: Path) -> Path:
 
     position = [
         8,
-        14,
-        16,
-        330,
-        46,
+        24,
+        288,
+        178,
+        320,
         1,
         anchor(-1, 6, 0),
         anchor(-1, 6, 0),
@@ -343,23 +344,48 @@ def write_source(output: Path) -> Path:
         "id": "1",
         "raw": [[1], 0, 0, 1, '"ОбработкаОбъект"', ['"Pattern"', ['"#"', type_id]]],
     }
-    write(
-        form_path / "Form.elem.json",
-        {
-            "params": [],
-            "props": [prop],
-            "commands": [],
-            "tree": [{"name": button_name, "type": "Button", "page": page}],
-            "data": {
-                page: page_entry,
-                "-pages-": [page],
-                f"{page}/{button_name}": {
-                    "id": "2",
-                    "ver": 27,
-                    "page": page,
-                    "raw": button,
-                },
-            },
+    elements = {
+        "params": [],
+        "props": [prop],
+        "commands": [],
+        "tree": [{"name": button_name, "type": "Button", "page": page}],
+        "data": {
+            page: page_entry,
+            "-pages-": [page],
+            f"{page}/{button_name}": {"id": "2", "ver": 27, "page": page, "raw": button},
         },
-    )
+    }
+    for i, (prop_name, ru, en, top) in enumerate((
+        ("ПортПрокси", "Порт локального прокси (127.0.0.1)", "Local proxy port (127.0.0.1)", 12),
+        ("КаналMCP", "Канал MCP (ordinary-…)", "MCP channel (ordinary-…)", 58),
+        ("АдресПрокси", "Адрес для 1С · Python-прокси", "1C → Python proxy", 154),
+        ("АдресКлиентаMCP", "Адрес для MCP-клиента · Streamable HTTP", "MCP endpoint · Streamable HTTP", 199),
+    )):
+        field_id, prop_id, label_id = str(3+i), str(2+i), str(7+i)
+        # Native v0–27 form placement: element ID -> property ID.
+        add_string_field(elements, page, field_id, prop_id, prop_name, top+22)
+        add_field_label(elements, page, prop_name, label_id, ru, en, top)
+        for suffix in ("Field", "Label"):
+            elements["data"][f"{page}/{prop_name}{suffix}"]["raw"][3][3] = 526 if i != 3 else 380
+    layout[2][1] = "6"
+    layout[2][3] = ["4", *[[str(i), ["1", [str(i-1)]]] for i in range(3, 7)]]
+    for num, name, title, action_name, rect in (
+        (11, "РежимИнструментов", "Режим: только метаданные", "СменитьРежим", [24, 112, 526, 142]),
+        (12, "ПроверкаПрокси", "Проверить прокси", "ПроверитьПрокси", [191, 288, 352, 320]),
+        (13, "Сохранение", "Сохранить", "СохранитьНастройки", [365, 288, 526, 320]),
+        (14, "Копирование", "Копировать MCP", "КопироватьMCP", [394, 219, 526, 247]),
+    ):
+        raw = deepcopy(button)
+        raw[1] = num
+        raw[2][1][2] = local(title)
+        raw[2][2][1][2][1] = quoted(action_name)
+        raw[3][1:5] = rect
+        raw[4][1] = quoted(name)
+        elements["tree"].append({"name": name, "type": "Button", "page": page})
+        elements["data"][f"{page}/{name}"] = {"id": str(num), "ver": 27, "page": page, "raw": raw}
+    # Rewrite Form.json with property binding map as well as the elements file.
+    from_json = json.loads((form_path / "Form.json").read_text(encoding="utf-8"))
+    from_json["form"] = [[layout]]
+    write(form_path / "Form.json", from_json)
+    write(form_path / "Form.elem.json", elements)
     return root

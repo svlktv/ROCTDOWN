@@ -33,7 +33,7 @@ def module():
     defs = {m[2].casefold(): m[0] for m in re.finditer(
         r"(?ims)^(Функция|Процедура)\s+(\w+)\s*\(.*?^Конец(?:Функции|Процедуры)\b",
         raw.decode("utf-8-sig").replace("\r\n", "\n"))}
-    return (HERE / "source/Form.bsl").read_text(encoding="utf-8") + "\n\n" + "\n\n".join(defs[n.casefold()] for n in ROUTINES) + "\n"
+    return (HERE / "source/Form.bsl").read_text(encoding="utf-8") + "\n\n" + "\n\n".join(defs[n.casefold()] for n in ROUTINES) + "\n\nЗагрузитьНастройки();\nИнициализацияПолейMCP();\n"
 
 def main(output):
     with tempfile.TemporaryDirectory() as td:
@@ -53,8 +53,22 @@ def main(output):
         if content.strip() != bsl.strip():
             raise ValueError("Module changed in round trip")
         elems = json.loads(forms[0].with_name("Form.elem.json").read_text(encoding="utf-8-sig"))
-        if elems["tree"][0]["name"] != "Подключение" or '"ПереключитьПодключение"' not in str(elems):
-            raise ValueError("Button/action missing")
+        expected_actions = {"Подключение": "ПереключитьПодключение", "ПроверкаПрокси": "ПроверитьПрокси",
+                            "Сохранение": "СохранитьНастройки", "РежимИнструментов": "СменитьРежим",
+                            "Копирование": "КопироватьMCP"}
+        for node in elems["tree"]:
+            if node["type"] == "Button":
+                raw = elems["data"][f"{node['page']}/{node['name']}"]["raw"]
+                if raw[2][2][1][2][1] != f'"{expected_actions.pop(node["name"])}"':
+                    raise ValueError("Button/action mismatch")
+        if expected_actions:
+            raise ValueError("Buttons missing")
+        layout = json.loads(forms[0].read_text(encoding="utf-8-sig"))["form"][0][0]
+        if layout[2][3] != ["4", *[[str(i), ["1", [str(i-1)]]] for i in range(3, 7)]]:
+            raise ValueError("Editable properties are not bound")
+        by_id = {p["id"]: p["name"] for p in elems["props"]}
+        if [by_id.get(str(i)) for i in range(2, 6)] != ["ПортПрокси", "КаналMCP", "АдресПрокси", "АдресКлиентаMCP"]:
+            raise ValueError("Expected port, channel and both URL properties")
         owner = json.loads((verify/"ExternalDataProcessor.json").read_text(encoding="utf-8-sig"))
         if owner["name"] != "MCPToolkitOrdinary":
             raise ValueError("Wrong processor identity")

@@ -1740,6 +1740,13 @@ async def _list_channel_tools():
     from .consumer_registry import consumer_registry
     channel = _get_channel_from_context(mcp.get_context())
     owner = consumer_registry.consumers.get(channel)
+    # The dedicated ordinary app never advertises legacy tools before a form attaches.
+    try:
+        ordinary = mcp.get_context().request_context.request.scope.get("roctdown_ordinary", False)
+    except AttributeError:
+        ordinary = False
+    if ordinary and (owner is None or owner.retired):
+        return []
     tools = await mcp.list_tools()
     if owner and owner.retired and owner.mode == 'server_host':
         return []

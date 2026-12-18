@@ -1,0 +1,8 @@
+# The demo disables NER and dictionary preload while keeping real query anonymization.
+mcp>=1.26,<2
+pydantic>=2.5
+uvicorn>=0.24
+httpx>=0.28
+toon-format==0.9.0b1
+charset-normalizer>=3
+pyahocorasick==2.3.0
