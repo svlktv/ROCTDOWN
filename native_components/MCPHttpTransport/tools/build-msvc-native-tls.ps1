@@ -47,7 +47,7 @@ call "$vscmd" -no_logo -arch=amd64 -host_arch=amd64 || exit /b 1
 where cl.exe || exit /b 1
 where nmake.exe || exit /b 1
 cd /d "$src" || exit /b 1
-"$perl" Configure VC-WIN64A no-shared no-pinshared no-atexit no-autoload-config no-dso no-module no-engine no-legacy no-tests no-docs no-comp no-quic no-apps $asmFlag --prefix="$prefix" || exit /b 1
+"$perl" Configure VC-WIN64A no-shared no-pinshared no-atexit no-autoload-config no-dso no-module no-engine no-legacy no-tests no-docs no-comp no-quic no-apps no-makedepend $asmFlag --prefix="$prefix" || exit /b 1
 nmake /nologo build_libs || exit /b 1
 nmake /nologo install_dev || exit /b 1
 cd /d "$root" || exit /b 1
@@ -64,12 +64,21 @@ $generated = Get-Content -Raw (Join-Path $prefix 'include/openssl/configuration.
 if ($generated -notmatch '#\s+define OPENSSL_NO_AUTOLOAD_CONFIG' -or $generated -notmatch '#\s+define OPENSSL_NO_DSO') { throw 'Unexpected OpenSSL config.' }
 $cfg = Get-Content -Raw (Join-Path $src 'configdata.pm')
 if ($cfg -notmatch '"no-module"') { throw 'OpenSSL module disabling not verified.' }
-$headers = Get-Content -Raw (Join-Path $root 'headers.txt')
-if ($headers -notmatch '8664 machine \(x64\)' -or $headers -notmatch 'Dynamic link library') { throw 'Not an x64 DLL.' }
+# Verify actual binary fields; dumpbin human-readable flags differ between versions.
+$dll = Join-Path $out 'Release/MCPHttpTransport.dll'
+$pe = [IO.File]::ReadAllBytes($dll)
+if ($pe.Length -lt 256 -or [BitConverter]::ToUInt16($pe,0) -ne 0x5A4D) { throw 'Missing DOS PE header.' }
+$offset = [BitConverter]::ToInt32($pe,0x3C)
+if ($offset -lt 64 -or $offset -gt ($pe.Length - 26) -or
+    [BitConverter]::ToUInt32($pe,$offset) -ne 0x00004550 -or
+    [BitConverter]::ToUInt16($pe,$offset + 4) -ne 0x8664 -or
+    ([BitConverter]::ToUInt16($pe,$offset + 22) -band 0x2000) -eq 0 -or
+    [BitConverter]::ToUInt16($pe,$offset + 24) -ne 0x20B) { throw 'Invalid PE32+ x64 DLL header.' }
+Write-Host 'PASS: PE32+ AMD64 DLL (binary COFF header verified).'
 $imports = Get-Content -Raw (Join-Path $root 'imports.txt')
 if ($imports -match '(?i)(libssl|libcrypto|libwinpthread|libstdc\+\+|libgcc|vcruntime|msvcp).*\.dll') { throw 'Unexpected dynamic build-time runtime dependency.' }
 $exports = Get-Content (Join-Path $root 'exports.txt') | ForEach-Object {
-  if ($_ -match '^\s*\d+\s+[A-Fa-f0-9]+\s+[A-Fa-f0-9]+\s+(\w+)\s*$') { $Matches[1] }
+  if ($_ -match '^\s*\d+\s+[A-Fa-f0-9]+\s+[A-Fa-f0-9]+\s+(\w+)(?:\s*=\s*\w+)?\s*$') { $Matches[1] }
 }
 if ((($exports | Sort-Object) -join ',') -cne 'DestroyObject,GetClassNames,GetClassObject,SetPlatformCapabilities') { throw 'NativeAPI exports changed.' }
 $test = Join-Path $out 'Release/roctdown_tls_windows_loader.exe'

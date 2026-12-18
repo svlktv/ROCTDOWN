@@ -78,7 +78,13 @@ int main(int argc,char** argv) {
                 tVariant r[]={string_arg(req),int_arg(200),string_arg(hdr),string_arg(response)};
                 require(ok(call(*c,"SendResponse",r,4)), "Could not return fixture ACK");
                 std::cout<<"event "<<++events<<std::endl;
-                if (std::string(argv[7])=="once") break;
+                if (std::string(argv[7])=="once") {
+                    // Stop is deliberate only after the parent has verified the full response.
+                    std::string ack;
+                    require(static_cast<bool>(std::getline(std::cin,ack)) && ack=="response-received",
+                            "Synthetic client did not acknowledge the complete response");
+                    break;
+                }
             }
             require(events==1,"Exactly one authorized request expected");
             require(ok(call(*c,"Stop")),"Stop failed");

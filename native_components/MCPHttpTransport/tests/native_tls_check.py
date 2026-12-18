@@ -91,7 +91,7 @@ def main(exe):
             refusal(exe,p,name,cert,symlink,tok,"key symlink")
             results+=["unsafe key permissions","key symlink"]
         child=subprocess.Popen([str(exe),HOST,str(p),name,str(cert),str(key),str(tok),"once"],
-                               stdout=subprocess.PIPE,stderr=subprocess.PIPE,cwd=exe.parent,text=True)
+                               stdin=subprocess.PIPE,stdout=subprocess.PIPE,stderr=subprocess.PIPE,cwd=exe.parent,text=True)
         try:
             assert child.stdout.readline().strip()=="running","did not launch NativeAPI"
             try:
@@ -119,7 +119,7 @@ def main(exe):
             results+=["missing/wrong bearer","mismatched Host","Origin refused","health/legacy/query refused"]
             status,data,tls=request(p,c,name,token)
             assert status==200 and data==b'{"synthetic":true}' and tls in ("TLSv1.2","TLSv1.3")
-            out,errs=child.communicate(timeout=10)
+            out,errs=child.communicate(input="response-received\n",timeout=10)
             assert child.returncode==0 and out.splitlines()==["event 1","stopped-rebound-stopped"],(out,errs)
             try:
                 request(p,c,name,token)
