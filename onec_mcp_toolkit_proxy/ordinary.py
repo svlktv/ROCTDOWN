@@ -2,6 +2,10 @@
 import os
 import re
 from urllib.parse import parse_qs
+from uuid import UUID
+
+from mcp import types as mcp_types
+from pydantic import ValidationError
 
 from starlette.requests import Request
 from starlette.responses import JSONResponse
@@ -9,13 +13,15 @@ from starlette.routing import Route
 from starlette.applications import Starlette
 
 from .channel_middleware import ChannelMiddleware
+from .channel_registry import channel_registry
 from .host_api import ORDINARY_CHANNEL, ordinary_capabilities, poll_host, register_ordinary_host, release_host
-from .server import health_check, lifespan, receive_result, streamable_app
+from .server import (LegacySseMessageApp, _extract_headers, _is_streamable_get, _wants_sse,
+                     health_check, legacy_sse_asgi, lifespan, receive_result, streamable_app)
 
 # Rely on the loopback binding as a local transport fence, not user authentication.
 LOCAL_HOST = re.compile(rb"127\.0\.0\.1(?::[0-9]{1,5})?")
 ROUTES_REQUIRING_CHANNEL = frozenset({
-    "/1c/host/register", "/1c/host/poll", "/1c/host/release", "/1c/result", "/mcp",
+    "/1c/host/register", "/1c/host/poll", "/1c/host/release", "/1c/result", "/mcp", "/mcp/message",
 })
 
 
@@ -29,6 +35,53 @@ async def leased_result(request: Request) -> JSONResponse:
     return await receive_result(request)
 
 
+class OrdinaryMcp:
+    async def __call__(self, scope, receive, send):
+        # Reuse the original SSE transport, without its optional raw-request logger.
+        headers = _extract_headers(scope)
+        if scope["method"] == "GET" and _wants_sse(headers) and not _is_streamable_get(headers):
+            await legacy_sse_asgi(scope, receive, send)
+        else:
+            await streamable_app(scope, receive, send)
+
+
+class OrdinarySseMessage:
+    async def __call__(self, scope, receive, send):
+        request = Request(scope, receive)
+        ids = request.query_params.getlist("session_id")
+        try:
+            if len(ids) != 1 or len(ids[0]) != 32:
+                raise ValueError()
+            session = UUID(hex=ids[0]).hex
+        except ValueError:
+            await JSONResponse({"error":"Invalid SSE session"}, status_code=400)(scope, receive, send)
+            return
+        if not channel_registry.has_session(session) or channel_registry.get_channel(session) != scope["channel"]:
+            await JSONResponse({"error":"No session for this channel"}, status_code=404)(scope, receive, send)
+            return
+        raw = bytearray()
+        async for part in request.stream():
+            if len(raw) + len(part) > 16384:
+                await JSONResponse({"error":"Request too large"}, status_code=413)(scope, receive, send)
+                return
+            raw.extend(part)
+        try:
+            # The stock error logger includes the invalid body. Reject it without logging.
+            mcp_types.JSONRPCMessage.model_validate_json(bytes(raw))
+        except ValidationError:
+            await JSONResponse({"error":"Invalid JSON-RPC"}, status_code=400)(scope, receive, send)
+            return
+        body = bytes(raw)
+        sent = False
+        async def replay():
+            nonlocal sent
+            if sent:
+                return await receive()
+            sent = True
+            return {"type":"http.request","body":body,"more_body":False}
+        await LegacySseMessageApp()(scope,replay,send)
+
+
 _transport = ChannelMiddleware(Starlette(routes=[
     Route("/health", health_check, methods=["GET"]),
     Route("/1c/ordinary/capabilities", capabilities, methods=["GET"]),
@@ -36,7 +89,8 @@ _transport = ChannelMiddleware(Starlette(routes=[
     Route("/1c/host/poll", poll_host, methods=["GET"]),
     Route("/1c/host/release", release_host, methods=["POST"]),
     Route("/1c/result", leased_result, methods=["POST"]),
-    Route("/mcp", streamable_app, methods=["POST", "GET", "DELETE"]),
+    Route("/mcp", OrdinaryMcp(), methods=["POST", "GET", "DELETE"]),
+    Route("/mcp/message", OrdinarySseMessage(), methods=["POST"]),
 ], lifespan=lifespan))
 
 

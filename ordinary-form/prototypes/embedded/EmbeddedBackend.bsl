@@ -159,13 +159,24 @@
     ИначеЕсли Разбор.Метод = "tools/list" Тогда
         Свойства = Новый Структура;
         Свойства.Вставить("filter", Новый Структура("type","string"));
-        Свойства.Вставить("meta_type", Новый Структура("type","string"));
+        ВариантыТипов = Новый Массив;
+        ВариантыТипов.Добавить(Новый Структура("type","string"));
+        ВариантыТипов.Добавить(Новый Структура("type,items","array",Новый Структура("type","string")));
+        Свойства.Вставить("meta_type", Новый Структура("anyOf", ВариантыТипов));
+        Свойства.Вставить("attribute_mask", Новый Структура("type","string"));
+        ДоступныеСекции = Новый Массив;
+        ДоступныеСекции.Добавить("movements");
+        Свойства.Вставить("sections", Новый Структура("type,items,maxItems,description", "array",
+            Новый Структура("type,enum", "string", ДоступныеСекции), 1,
+            "With an exact document filter, movements lists readable register metadata, not record values."));
+        Свойства.Вставить("types_limit", Новый Структура("type,minimum,maximum","integer",1,200));
+        Свойства.Вставить("types_offset", Новый Структура("type,minimum","integer",0));
         Свойства.Вставить("name_mask", Новый Структура("type","string"));
         Свойства.Вставить("limit", Новый Структура("type","integer"));
         Свойства.Вставить("offset", Новый Структура("type","integer"));
         Инструменты = Новый Массив;
         Инструменты.Добавить(Новый Структура("name,description,inputSchema", "get_metadata",
-            "Read-only summary, list or basic description of metadata readable by the current ordinary 1C user.",
+            "Read accessible metadata of supported ordinary roots, search attributes by name/synonym, and read a matched field's types by its full path. No record values, extended properties, or extensions.",
             Новый Структура("type,properties", "object", Свойства)));
         Результат = Новый Структура("tools", Инструменты);
     ИначеЕсли Разбор.Метод = "tools/call" Тогда

@@ -2,7 +2,7 @@
 
 Run only as python -m onec_mcp_toolkit_proxy.remote_ordinary.
 Direct TLS termination in uvicorn; does not trust forwarding headers.
-The original upstream server, REST and legacy routes are not reachable.
+The original upstream server and REST routes are not reachable. Legacy MCP SSE may use its authenticated message route.
 """
 import asyncio
 from dataclasses import dataclass
@@ -10,17 +10,19 @@ import ipaddress
 import re
 import secrets
 import ssl
-import stat
 from pathlib import Path
 from urllib.parse import parse_qs, urlsplit
 
 from starlette.responses import JSONResponse
+
+from .private_files import require_private_file
 
 TOKEN = re.compile(rb"[A-Za-z0-9._~+/-]{32,160}")
 HOSTNAME = re.compile(r"(?:[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?\.)+[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?")
 CHANNEL = re.compile(r"ordinary-[A-Za-z0-9_-]{1,55}",re.ASCII)
 METHODS = {
     "/mcp": {"GET", "POST", "DELETE"},
+    "/mcp/message": {"POST"},
     "/1c/ordinary/capabilities": {"GET"},
     "/1c/host/register": {"POST"},
     "/1c/host/poll": {"GET"},
@@ -31,10 +33,7 @@ MAX_BODY = 256 * 1024
 BODY_SECONDS = 8
 
 def _token_file(name):
-    p=Path(name)
-    if not p.is_file(): raise ValueError("A credential file is missing.")
-    if stat.S_IMODE(p.stat().st_mode) & 0o077:
-        raise ValueError("Use a private credential file (chmod 0600).")
+    p=require_private_file(name)
     with p.open("rb") as f: value=f.read(164).rstrip(b"\r\n")
     if not TOKEN.fullmatch(value): raise ValueError("Invalid bearer credential format.")
     return value
@@ -61,8 +60,7 @@ class IngressConfig:
         key=required("HTTPS_KEY")
         if not Path(certificate).is_file() or not Path(key).is_file():
             raise ValueError("TLS certificate and key are required.")
-        if stat.S_IMODE(Path(key).stat().st_mode) & 0o077:
-            raise ValueError("TLS private key must not be group/world accessible.")
+        require_private_file(key)
         bind=ipaddress.ip_address(env.get("ROCTDOWN_HTTPS_BIND","127.0.0.1"))
         if bind.version!=4 or bind.is_unspecified or bind.is_multicast:
             raise ValueError("Set one concrete IPv4 listener (not all interfaces).")
@@ -116,14 +114,19 @@ def application(inner, config):
         auth=vals(b"authorization")
         if len(auth)!=1 or not auth[0].startswith(b"Bearer ") or not TOKEN.fullmatch(auth[0][7:]):
             return await reject(401)
-        wanted=config.mcp_token if path=="/mcp" else config.worker_token
+        wanted=config.mcp_token if path in {"/mcp","/mcp/message"} else config.worker_token
         if not secrets.compare_digest(auth[0][7:],wanted): return await reject(401)
         try:
             q=scope.get("query_string",b"").decode("ascii")
             if len(q)>256 or "%" in q or "+" in q: raise ValueError()
             query=parse_qs(q,strict_parsing=True,keep_blank_values=True,max_num_fields=2)
             extras=set(query)-{"channel"}  # No URL-carried token, route selector, dangling query or duplicate fields.
-            if query.get("channel")!=[config.channel] or not (extras==set() or (path=="/1c/host/poll" and extras=={"timeout"} and len(query["timeout"])==1)):
+            if query.get("channel")!=[config.channel]:
+                raise ValueError()
+            if path=="/mcp/message":
+                if extras!={"session_id"} or len(query["session_id"])!=1 or not re.fullmatch(r"[a-f0-9]{32}",query["session_id"][0]):
+                    raise ValueError()
+            elif extras and not (path=="/1c/host/poll" and extras=={"timeout"} and len(query["timeout"])==1):
                 raise ValueError()
         except (ValueError,UnicodeDecodeError):
             return await reject(400)

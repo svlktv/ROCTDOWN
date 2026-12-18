@@ -1,0 +1,318 @@
+{
+  "sha256": "01954c0ae5049373d431776a14d3652178781678da5b5414271b57ee2fa8b38d",
+  "widgets": [
+    {
+      "name": "КнопкаЗапустить",
+      "kind": "Button",
+      "binding": "ОФЗапуститьСервер",
+      "attribute": null
+    },
+    {
+      "name": "КнопкаОстановить",
+      "kind": "Button",
+      "binding": "ОФОстановитьСервер",
+      "attribute": null
+    },
+    {
+      "name": "КнопкаСохранить",
+      "kind": "Button",
+      "binding": "ОФСохранитьСервер",
+      "attribute": null
+    },
+    {
+      "name": "КнопкаЗагрузить",
+      "kind": "Button",
+      "binding": "ОФПеречитатьСервер",
+      "attribute": null
+    },
+    {
+      "name": "КнопкаПодготовить",
+      "kind": "Button",
+      "binding": "ОФКнопкаПодготовить",
+      "attribute": null
+    },
+    {
+      "name": "ПолеРежимПодключения",
+      "kind": "RadioButtonField",
+      "binding": "settings.transport",
+      "attribute": "РежимПодключения"
+    },
+    {
+      "name": "ПолеАдресПрокси",
+      "kind": "InputField",
+      "binding": "settings.proxy_url",
+      "attribute": "АдресПрокси"
+    },
+    {
+      "name": "ПолеКаналПрокси",
+      "kind": "InputField",
+      "binding": "settings.proxy_channel",
+      "attribute": "КаналПрокси"
+    },
+    {
+      "name": "КнопкаСгенерироватьКанал",
+      "kind": "Button",
+      "binding": "ОФСгенерироватьКанал",
+      "attribute": null
+    },
+    {
+      "name": "НадписьНастройкиПрокси",
+      "kind": "LabelDecoration",
+      "binding": "static-label",
+      "attribute": null
+    },
+    {
+      "name": "ПолеАдресПривязки",
+      "kind": "InputField",
+      "binding": "bind",
+      "attribute": "АдресПривязки"
+    },
+    {
+      "name": "РазделительАдресаПорта",
+      "kind": "LabelDecoration",
+      "binding": "static-label",
+      "attribute": null
+    },
+    {
+      "name": "ПолеПортСервера",
+      "kind": "InputField",
+      "binding": "port",
+      "attribute": "ПортСервера"
+    },
+    {
+      "name": "КнопкаОбновитьАдресаСервера",
+      "kind": "Button",
+      "binding": "ОФОбновитьАдреса",
+      "attribute": null
+    },
+    {
+      "name": "ПолеТокенСервера",
+      "kind": "InputField",
+      "binding": "token",
+      "attribute": "ТокенСервера"
+    },
+    {
+      "name": "КнопкаСгенерироватьТокен",
+      "kind": "Button",
+      "binding": "ОФСгенерироватьТокен",
+      "attribute": null
+    },
+    {
+      "name": "ПолеФорматОтвета",
+      "kind": "RadioButtonField",
+      "binding": "settings.format",
+      "attribute": "ФорматОтвета"
+    },
+    {
+      "name": "ПолеДобавлятьИнформациюОБазе",
+      "kind": "CheckBoxField",
+      "binding": "settings.include_infobase",
+      "attribute": "ДобавлятьИнформациюОБазе"
+    },
+    {
+      "name": "ПолеРежимПодключенияКомпонент",
+      "kind": "RadioButtonField",
+      "binding": "settings.component_connection_mode",
+      "attribute": "РежимПодключенияКомпонент"
+    },
+    {
+      "name": "ПолеПараллельноеВыполнение",
+      "kind": "CheckBoxField",
+      "binding": "settings.parallel",
+      "attribute": "ПараллельноеВыполнение"
+    },
+    {
+      "name": "ПолеИнструментExecuteQuery",
+      "kind": "CheckBoxField",
+      "binding": "settings.tools.execute_query",
+      "attribute": "ИнструментВключен_ExecuteQuery"
+    },
+    {
+      "name": "ПолеИнструментGetEventLog",
+      "kind": "CheckBoxField",
+      "binding": "settings.tools.get_event_log",
+      "attribute": "ИнструментВключен_GetEventLog"
+    },
+    {
+      "name": "ПолеИнструментFindReferences",
+      "kind": "CheckBoxField",
+      "binding": "settings.tools.find_references_to_object",
+      "attribute": "ИнструментВключен_FindReferences"
+    },
+    {
+      "name": "ПолеИнструментExecuteCode",
+      "kind": "CheckBoxField",
+      "binding": "settings.tools.execute_code",
+      "attribute": "ИнструментВключен_ExecuteCode"
+    },
+    {
+      "name": "ПолеИнструментGetObjectByLink",
+      "kind": "CheckBoxField",
+      "binding": "settings.tools.get_object_by_link",
+      "attribute": "ИнструментВключен_GetObjectByLink"
+    },
+    {
+      "name": "ПолеИнструментGetAccessRights",
+      "kind": "CheckBoxField",
+      "binding": "settings.tools.get_access_rights",
+      "attribute": "ИнструментВключен_GetAccessRights"
+    },
+    {
+      "name": "ПолеИнструментGetMetadata",
+      "kind": "CheckBoxField",
+      "binding": "settings.tools.get_metadata",
+      "attribute": "ИнструментВключен_GetMetadata"
+    },
+    {
+      "name": "ПолеИнструментGetLinkOfObject",
+      "kind": "CheckBoxField",
+      "binding": "settings.tools.get_link_of_object",
+      "attribute": "ИнструментВключен_GetLinkOfObject"
+    },
+    {
+      "name": "ПолеИнструментGetBslSyntaxHelp",
+      "kind": "CheckBoxField",
+      "binding": "settings.tools.get_bsl_syntax_help",
+      "attribute": "ИнструментВключен_GetBslSyntaxHelp"
+    },
+    {
+      "name": "ПолеРазрешитьЗапись",
+      "kind": "CheckBoxField",
+      "binding": "settings.allow_write",
+      "attribute": "РазрешитьЗапись"
+    },
+    {
+      "name": "ПолеРазрешитьПривилегированный",
+      "kind": "CheckBoxField",
+      "binding": "settings.allow_privileged",
+      "attribute": "РазрешитьПривилегированный"
+    },
+    {
+      "name": "ПолеАнонимизация",
+      "kind": "CheckBoxField",
+      "binding": "settings.anonymization",
+      "attribute": "Анонимизация"
+    },
+    {
+      "name": "ПолеАгрессивнаяАнонимизация",
+      "kind": "CheckBoxField",
+      "binding": "settings.aggressive",
+      "attribute": "АгрессивнаяАнонимизация"
+    },
+    {
+      "name": "ПолеДеанонимизацияЧерезAPI",
+      "kind": "CheckBoxField",
+      "binding": "settings.deanonymization_api_enabled",
+      "attribute": "ДеанонимизацияЧерезAPI"
+    },
+    {
+      "name": "ПолеСводкаАнонимизации",
+      "kind": "InputField",
+      "binding": "calculated: exact_rules, regex_rules",
+      "attribute": "СводкаАнонимизации"
+    },
+    {
+      "name": "ПолеСравнениеАнонимизации",
+      "kind": "InputField",
+      "binding": "calculated: rule comparison with client profile; no raw values",
+      "attribute": "СравнениеАнонимизации"
+    },
+    {
+      "name": "КнопкаКопироватьПравила",
+      "kind": "Button",
+      "binding": "ОФКопироватьПравила",
+      "attribute": null
+    },
+    {
+      "name": "ПолеЗапускатьПоРасписанию",
+      "kind": "CheckBoxField",
+      "binding": "schedule.enabled",
+      "attribute": "ЗапускатьПоРасписанию"
+    },
+    {
+      "name": "КнопкаНастроитьРасписание",
+      "kind": "Button",
+      "binding": "ОФВыбратьРасписание",
+      "attribute": null
+    },
+    {
+      "name": "ПолеПредставлениеРасписания",
+      "kind": "InputField",
+      "binding": "calculated: native schedule display",
+      "attribute": "ПредставлениеРасписания"
+    },
+    {
+      "name": "ПолеСтатусСервера",
+      "kind": "InputField",
+      "binding": "status.state, status.desired, status.user_id",
+      "attribute": "СтатусСервера"
+    },
+    {
+      "name": "КнопкаОбновить",
+      "kind": "Button",
+      "binding": "ОФОбновитьСостояние",
+      "attribute": null
+    },
+    {
+      "name": "ПолеЖурналСобытий",
+      "kind": "InputField",
+      "binding": "events.stream_id, cursor, lost, reset, items",
+      "attribute": "ЖурналСобытий"
+    },
+    {
+      "name": "КнопкаОчиститьЖурнал",
+      "kind": "Button",
+      "binding": "ОФОчиститьЖурнал",
+      "attribute": null
+    }
+  ],
+  "raw_attributes": [
+    "АгрессивнаяАнонимизация",
+    "АдресПривязки",
+    "АдресПрокси",
+    "Анонимизация",
+    "ДеанонимизацияЧерезAPI",
+    "ДобавлятьИнформациюОБазе",
+    "ЕстьИзменения",
+    "ЖурналСобытий",
+    "ЗагруженнаяРегистрация",
+    "ЗапускатьПоРасписанию",
+    "ИдРегистрации",
+    "ИнструментВключен_ExecuteCode",
+    "ИнструментВключен_ExecuteQuery",
+    "ИнструментВключен_FindReferences",
+    "ИнструментВключен_GetAccessRights",
+    "ИнструментВключен_GetBslSyntaxHelp",
+    "ИнструментВключен_GetEventLog",
+    "ИнструментВключен_GetLinkOfObject",
+    "ИнструментВключен_GetMetadata",
+    "ИнструментВключен_GetObjectByLink",
+    "ИсходноеРасписание",
+    "ИсходныйПрофиль",
+    "КаналПрокси",
+    "НастройкиПрофиляJSON",
+    "Объект",
+    "ОшибкаЧтенияЖурнала",
+    "ПараллельноеВыполнение",
+    "ПозицияЖурнала",
+    "ПоколениеПрофиля",
+    "ПоколениеЭкземпляра",
+    "ПортСервера",
+    "ПотокЖурнала",
+    "ПредставлениеРасписания",
+    "ПрофильСохранен",
+    "РазрешитьЗапись",
+    "РазрешитьПривилегированный",
+    "РасписаниеСтрока",
+    "РежимПодключения",
+    "РежимПодключенияКомпонент",
+    "СводкаАнонимизации",
+    "СнимокАдресовСервераJSON",
+    "СнимокРасписания",
+    "СравнениеАнонимизации",
+    "СтатусСервера",
+    "ТокенСервера",
+    "ФорматОтвета",
+    "ЭкземплярСервера"
+  ]
+}

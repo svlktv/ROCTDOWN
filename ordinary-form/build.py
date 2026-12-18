@@ -24,6 +24,10 @@ ROUTINES = """
 БезопасноеЗначениеДляПередачи ПолноеИмяМетаданныхЕслиВозможно ОписаниеОбъектаПоСсылке
 ПолучитьСтроковоеПредставлениеОписанияТипов СоединитьМассив ПредставлениеОдногоТипа
 СтроковоеПредставлениеПрикладногоТипа
+ДобавитьСовпаденияАтрибутов ПрошелФильтрПоМаске
+СекцияЗапрошена СекцияИзКоллекцииПолноеИмяСиноним
+НормализоватьИПроверитьНастройкиТипов НормализоватьЗначениеНастройкиТипов
+ПопыткаТипизированногоПоля ПодготовитьНаборТипов СортироватьВекторТипов КраткаяСтрокаИСчётчикиТипов СтраницаТипов
 """.split()
 
 def module():
@@ -33,7 +37,7 @@ def module():
     defs = {m[2].casefold(): m[0] for m in re.finditer(
         r"(?ims)^(Функция|Процедура)\s+(\w+)\s*\(.*?^Конец(?:Функции|Процедуры)\b",
         raw.decode("utf-8-sig").replace("\r\n", "\n"))}
-    return (HERE / "source/Form.bsl").read_text(encoding="utf-8") + "\n\n" + "\n\n".join(defs[n.casefold()] for n in ROUTINES) + "\n\nЗагрузитьНастройки();\nИнициализацияПолейMCP();\n"
+    return (HERE / "source/Form.bsl").read_text(encoding="utf-8") + "\n\n" + (HERE / "source/MetadataFields.bsl").read_text(encoding="utf-8") + "\n\n" + "\n\n".join(defs[n.casefold()] for n in ROUTINES) + "\n\nЗагрузитьНастройки();\nИнициализацияПолейMCP();\n"
 
 def main(output):
     with tempfile.TemporaryDirectory() as td:

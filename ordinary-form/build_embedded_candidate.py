@@ -138,7 +138,53 @@ def attach_template(root, tmp):
         file.write_text(text,encoding="utf-8")
 
 
-def main(output, remote=False):
+EDITOR_ACTION = """
+Процедура ОткрытьЛокальныеПравилаMCP(Кнопка)
+    Если ЗначениеЗаполнено(Лизинг) Или ВстроенныйКонтекстMCP <> Неопределено Тогда
+        Сообщить("Сначала отключите соединение. Черновик правил не меняет действующую анонимизацию.");
+        Возврат;
+    КонецЕсли;
+    Попытка
+        Редактор = ОбработкаОбъект.ПолучитьФорму("ФормаНастройкиТочнойАнонимизации", ЭтаФорма, Новый УникальныйИдентификатор);
+        Редактор.ОткрытьМодально();
+    Исключение
+        Сообщить("Не удалось открыть локальный редактор правил.");
+    КонецПопытки;
+КонецПроцедуры
+"""
+
+def wire_editor(folder, elements, page, bsl, remote):
+    import copy
+    form_path = folder / "Form.json"
+    layout = get(form_path)
+    height = "484" if remote else "395"
+    layout["form"][0][0][1][4] = height
+    layout["form"][0][0][1][12] = height
+    save(form_path,layout)
+    editor = copy.deepcopy(elements["data"][f"{page}/Подключение"])
+    raw = editor["raw"]
+    editor["id"] = raw[1] = "21"
+    raw[2][1][2] = wire(local("Локальные правила (черновик)"))
+    raw[2][2][1][2][1] = '"ОткрытьЛокальныеПравилаMCP"'
+    raw[3][1:5] = ["24","421","526","450"] if remote else ["24","332","526","361"]
+    raw[4][1] = '"ЛокальныеПравила"'
+    elements["tree"].append({"name":"ЛокальныеПравила","type":"Button","page":page})
+    elements["data"][f"{page}/ЛокальныеПравила"] = editor
+    # Put the declaration before executable module initialization.
+    marker="NativeMode = Ложь;\n"
+    pos=bsl.rfind(marker)
+    if pos<0: raise ValueError("review ordinary startup anchor before wiring editor")
+    return bsl[:pos]+EDITOR_ACTION+"\n"+bsl[pos:]
+
+
+def main(output, remote=False, profile_repo=None, open_editor=False):
+    if open_editor and profile_repo is None:
+        raise ValueError("editor button requires actual embedded editor form (--forms)")
+    if profile_repo is not None:
+        import sys
+        sys.path.insert(0,str(HERE/"prototypes/multiform-build"))
+        from multiform import pack_checked_forms, validate_output
+        validate_output(output)
     with tempfile.TemporaryDirectory() as td:
         tmp = Path(td)
         root = write_source(tmp/"src")
@@ -169,6 +215,8 @@ def main(output, remote=False):
             remote_layout(form_layout, elem)
             save(form_file, form_layout)
             bsl = remote_module(bsl)
+        if open_editor:
+            bsl = wire_editor(folder,elem,page,bsl,remote)
         save(elem_file,elem)
         folder.joinpath("Form.obj.bsl").write_text(bsl,encoding="utf-8")
         artifact = tmp/"native.epf"
@@ -191,6 +239,9 @@ def main(output, remote=False):
                 assert any(x["name"]==prop for x in saved["props"]), prop
                 assert saved["data"][f"{page}/{prop}Field"]["prop"] == prop
             assert saved["data"][f"{page}/ПрофильПрокси"]["raw"][2][2][1][2][1] == '"УдаленныйПроксиИзменен"'
+        if profile_repo is not None:
+            pack_checked_forms(readback,profile_repo,output)
+            return
         output.write_bytes(artifact.read_bytes())
         print(f"PASS {output}: ordinary form, exact Win64 NativeAPI, {len(statuses)} original JSON-RPC/auth routines, SHA-256 {sha(output)}")
         print("Experimental; no run on 1C/UPP or guarantee of parity.")
@@ -199,5 +250,8 @@ if __name__=="__main__":
     p=ArgumentParser(description=__doc__)
     p.add_argument("output",type=Path)
     p.add_argument("--remote", action="store_true", help="enable explicit authenticated HTTPS workstation preset")
+    p.add_argument("--forms",type=Path,metavar="PROFILE_REPO",
+                   help="build private packaging QA with unattached helper forms; provide the pinned editor profile source checkout")
+    p.add_argument("--open-editor",action="store_true",help="wire just the real local draft editor, not runtime policy activation")
     a=p.parse_args()
-    main(a.output,remote=a.remote)
+    main(a.output,remote=a.remote,profile_repo=a.forms,open_editor=a.open_editor)

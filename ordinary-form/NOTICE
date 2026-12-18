@@ -7,3 +7,5 @@ The field and label records in source/field.py derive from the same commit,
 examples/ordinary_form_hello/contract_field.py (tested reference forms in issue #591).
 Copyright (c) 2026 Иофик Михаил (MRDK80), MIT, included at LICENSE.form-layout.
 No licensed 1C database, platform executable or UPP configuration is included.
+
+The main-configuration attribute matcher, type normalization/paging, and the attribute-page and field-detail fragments in source/MetadataFields.bsl are from the same pinned upstream GPL-3.0 source. The adapter applies its own current-user authorisation before disclosure.

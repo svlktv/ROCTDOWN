@@ -9,6 +9,7 @@ from uuid import uuid4
 import httpx
 from mcp import ClientSession
 from mcp.client.streamable_http import streamable_http_client
+from mcp.client.sse import sse_client
 
 LISTENER="127.0.0.2"
 MCP_CLIENT="127.0.0.3"
@@ -110,10 +111,29 @@ async def checks(origin, cert, wt, mt, child):
                 assert (await worker.post("/1c/host/release"+Q,headers=lease,json={})).status_code==200
                 assert (await worker.get(POLL,headers=lease)).status_code==409
                 assert await names()==set()
+        # Legacy SSE follows the same authenticated channel, still no REST or write tools.
+        def legacy_factory(**kw):
+            return httpx.AsyncClient(transport=httpx.AsyncHTTPTransport(
+                verify=untrusted_context(cert),local_address=MCP_CLIENT),trust_env=False,**kw)
+        started=await worker.post(register,json=body)
+        assert started.status_code==200, started.status_code
+        legacy_lease={"X-MCP-Host-Lease":started.json()["lease"]}
+        session_ids=[]
+        async with sse_client(origin+"/mcp"+Q, headers=auth(mt), httpx_client_factory=legacy_factory,
+                              on_session_created=session_ids.append) as (recv, send):
+            async with ClientSession(recv,send) as legacy:
+                await legacy.initialize()
+                assert {t.name for t in (await legacy.list_tools()).tools}=={"get_metadata"}
+                assert len(session_ids)==1
+                msg="/mcp/message"+Q+"&session_id="+session_ids[0]
+                assert (await worker.post(msg,json={})).status_code==401
+                assert (await anon.post(msg,json={})).status_code==401
+                assert (await mcp.post("/mcp/message?channel=ordinary-other&session_id="+session_ids[0],json={})).status_code==400
+        assert (await worker.post("/1c/host/release"+Q,headers=legacy_lease,json={})).status_code==200
         print(json.dumps({"result":"PASS","TLS":tls.version(),"listener":"172.30.93.2" if WORKER.startswith("172.") else LISTENER,
                           "MCP_client":MCP_CLIENT,"worker":WORKER,"network":"private Docker bridge, server and tester in distinct containers" if WORKER.startswith("172.") else "same-host distinct socket addresses",
                           "controls":"auth role separation, certificate trust, host/origin/channel validation, no REST, body limit",
-                          "rpc":"initialize → list → register → metadata → release", "worker_kind":"synthetic, no 1C or database"}))
+                          "rpc":"Streamable HTTP + authenticated legacy SSE; list/register/metadata/release", "worker_kind":"synthetic, no 1C or database"}))
 
 def main():
     source=Path(__file__).resolve().parents[2]

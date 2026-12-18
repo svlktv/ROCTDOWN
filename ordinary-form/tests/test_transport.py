@@ -15,6 +15,7 @@ from uuid import uuid4
 import httpx
 from mcp import ClientSession
 from mcp.client.streamable_http import streamable_http_client
+from mcp.client.sse import sse_client
 
 ROOT = Path(__file__).resolve().parents[2]
 
@@ -83,6 +84,51 @@ class Integration(unittest.IsolatedAsyncioTestCase):
                 await session.initialize()
                 self.assertEqual({t.name for t in (await session.list_tools()).tools}, {"get_metadata"})
 
+    async def test_legacy_sse_uses_same_read_only_channel_and_closes(self):
+        await self.proxy(False)
+        other = await self.register(["get_metadata"], "ordinary-other")
+        self.assertEqual(other.status_code, 200, other.text)
+        r = await self.register(["get_metadata"])
+        self.assertEqual(r.status_code, 200, r.text)
+        auth = {"X-MCP-Host-Lease":r.json()["lease"]}
+        session_ids = []
+        url = self.base + "/mcp?channel=ordinary-upp-settings"
+        def client_factory(**kw):
+            return httpx.AsyncClient(trust_env=False,**kw)
+        async with sse_client(url, httpx_client_factory=client_factory, on_session_created=session_ids.append) as (recv, send):
+            async with ClientSession(recv, send) as session:
+                await session.initialize()
+                self.assertEqual({t.name for t in (await session.list_tools()).tools}, {"get_metadata"})
+                self.assertEqual(len(session_ids),1)
+                query = "/mcp/message?session_id="+session_ids[0]
+                self.assertEqual((await self.client.post(query+"&channel=ordinary-other",json={})).status_code,404)
+                self.assertEqual((await self.client.post(query+"&channel=ordinary-upp-settings",content=b"x"*16385)).status_code,413)
+                self.assertEqual((await self.client.post(query+"&channel=ordinary-upp-settings",content=b"not json")).status_code,400)
+                call = asyncio.create_task(session.call_tool("get_metadata",{}))
+                try:
+                    for _ in range(50):
+                        cmd = await self.client.get("/1c/host/poll?channel=ordinary-upp-settings&timeout=0",headers=auth)
+                        if cmd.status_code == 200:
+                            break
+                        self.assertEqual(cmd.status_code,204)
+                        await asyncio.sleep(.02)
+                    else:
+                        self.fail("SSE command never reached ordinary tool host")
+                    self.assertEqual(cmd.json()["tool"],"get_metadata")
+                    ok = await self.client.post("/1c/result?channel=ordinary-upp-settings",headers=auth,
+                        json={"id":cmd.json()["id"],"success":True,"data":[{"Тип":"Документ","Количество":2}]})
+                    self.assertEqual(ok.status_code,200)
+                    self.assertFalse((await asyncio.wait_for(call,4)).isError)
+                finally:
+                    if not call.done():
+                        call.cancel()
+                        await asyncio.gather(call,return_exceptions=True)
+        for _ in range(25):
+            resp=await self.client.post(query+"&channel=ordinary-upp-settings",json={})
+            if resp.status_code==404: break
+            await asyncio.sleep(.02)
+        self.assertEqual(resp.status_code,404)
+
     async def test_upstream_registration_unmodified(self):
         await self.proxy(False, ordinary=False)
         # Unmodified upstream server-host registration is not forced into the ordinary profile.
@@ -119,7 +165,7 @@ class Integration(unittest.IsolatedAsyncioTestCase):
             async with ClientSession(recv, send) as session:
                 await session.initialize()
                 self.assertEqual({t.name for t in (await session.list_tools()).tools}, {"get_metadata","execute_query"})
-                async def exchange(tool, args, data):
+                async def exchange(tool, args, data, **envelope):
                     call = asyncio.create_task(session.call_tool(tool, args))
                     try:
                         for _ in range(100):
@@ -131,7 +177,10 @@ class Integration(unittest.IsolatedAsyncioTestCase):
                         cmd = p.json(); self.assertEqual(cmd["tool"], tool); self.assertGreater(cmd["remaining_ms"],0)
                         if tool == "execute_query":
                             self.assertEqual(cmd["params"]["query"], args["query"])
-                        payload = dict(id=cmd["id"], success=True, data=data)
+                        if tool=="get_metadata":
+                            for k, v in args.items():
+                                self.assertEqual(cmd["params"][k],v)
+                        payload = dict(id=cmd["id"], success=True, data=data, **envelope)
                         self.assertEqual((await self.client.post("/1c/result"+ch, json=payload)).status_code, 409)
                         self.assertEqual((await self.client.post("/1c/result"+ch, headers=bad, json=payload)).status_code, 409)
                         self.assertEqual((await self.client.post("/1c/result?channel=ordinary-other", headers=foreign, json=payload)).status_code, 409)
@@ -150,6 +199,22 @@ class Integration(unittest.IsolatedAsyncioTestCase):
                             await asyncio.gather(call, return_exceptions=True)
                 m = await exchange("get_metadata", {}, [{"Тип":"Документ","Количество":2}])
                 self.assertIn("Документ", json.dumps(m,ensure_ascii=False))
+                # Real MCP session/queue/finalization, synthetic host reply (not a 1C/UPP run).
+                field_path="Документ.Тест.ТабличнаяЧасть.Товары.Реквизит.Количество"
+                fields=await exchange("get_metadata", {"attribute_mask":"кол","filter":"Документ.Тест","offset":0,"limit":1},
+                    [{"ПолноеИмя":field_path,"Синоним":"Количество"}], offset=0,limit=1,count=1,returned=1,truncated=False,has_more=False,next_offset=1)
+                self.assertEqual(fields["next_offset"],1)
+                self.assertEqual(fields["data"][0]["ПолноеИмя"],field_path)
+                card=await exchange("get_metadata", {"filter":field_path,"types_limit":1,"types_offset":0},
+                    {"ПолноеИмя":field_path,"Имя":"Количество","Тип":"Число","types":{"count":1,"items":["Число"],"limit":1,"offset":0,"returned":1,"has_more":False,"truncated":False,"next_offset":1}})
+                self.assertEqual(card["data"]["types"]["items"],["Число"])
+                register="РегистрНакопления.ТестовыйОстаток"
+                doc=await exchange("get_metadata", {"filter":"Документ.Тест","sections":["movements"]},
+                    {"ПолноеИмя":"Документ.Тест","ТипОбъектаМетаданных":"Документ",
+                     "movements":[{"ПолноеИмя":register,"Синоним":"Тестовый остаток"}]})
+                self.assertEqual(doc["data"]["movements"][0]["ПолноеИмя"],register)
+                follow=await exchange("get_metadata", {"filter":register}, {"ПолноеИмя":register})
+                self.assertEqual(follow["data"]["ПолноеИмя"],register)
                 q = await exchange("execute_query", {"query":"ВЫБРАТЬ 1 КАК Число"},
                                    [{"Число":1, "Телефон":"+7 999 123-45-67"}])
                 self.assertIn("1",json.dumps(q))
