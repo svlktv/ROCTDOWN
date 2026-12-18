@@ -1,0 +1,59 @@
+name: ROCTDOWN isolated Win64 TLS ABI QA
+on:
+  push:
+    branches:
+      - qa/ordinary-inprocess-tls-msvc
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  native-win64:
+    if: github.repository == 'svlktv/ROCTDOWN' && github.ref == 'refs/heads/qa/ordinary-inprocess-tls-msvc'
+    runs-on: windows-2022
+    timeout-minutes: 30
+    steps:
+      - name: Checkout exact commit
+        uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+        with:
+          persist-credentials: false
+      - name: Fetch and verify exact build inputs
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = 'Stop'
+          $p = Join-Path $env:RUNNER_TEMP 'native-tls-inputs'
+          $null = New-Item -ItemType Directory -Path $p
+          function Fetch($url,$name,$sha) {
+            $out = Join-Path $p $name
+            & curl.exe -fsSL --retry 2 -o $out $url
+            if ($LASTEXITCODE -ne 0) { throw "Download failed: $name" }
+            if ((Get-FileHash $out -Algorithm SHA256).Hash -ine $sha) { throw "SHA-256 mismatch: $name" }
+          }
+          Fetch 'https://github.com/openssl/openssl/releases/download/openssl-3.5.10/openssl-3.5.10.tar.gz' 'openssl.tar.gz' '809c73022dfbda5dc7c6c6908cb838d59cbbace61c02f4e6b5cbf0b3c456ca03'
+          Fetch 'https://raw.githubusercontent.com/yhirose/cpp-httplib/v0.72.0/httplib.h' 'httplib.h' 'f80415b523826eba32ce12cbcea998e90b0af70074216335baa1b61c677e5ed6'
+          Fetch 'https://github.com/StrawberryPerl/Perl-Dist-Strawberry/releases/download/SP_54231_64bit/strawberry-perl-5.42.3.1-64bit-portable.zip' 'perl.zip' '6a081a811781c30aca51dbc036afd93092af91e3297901f02c17043795a10690'
+          $str = Join-Path $p 'perl'
+          $null = New-Item -ItemType Directory -Path $str
+          & tar.exe -xf (Join-Path $p 'perl.zip') -C $str
+          if ($LASTEXITCODE -ne 0) { throw 'Perl extraction failed.' }
+          $exe = @(Get-ChildItem $str -Recurse -Filter perl.exe | Where-Object FullName -like '*\perl\bin\perl.exe')
+          if ($exe.Count -ne 1) { throw 'Expected one pinned native Perl binary' }
+          $exe[0].Directory.FullName | Out-File $env:GITHUB_PATH -Append -Encoding utf8
+          "TLS_INPUTS=$p" | Out-File $env:GITHUB_ENV -Append -Encoding utf8
+      - name: Compile MSVC Win64, verify PE, exercise NativeAPI and synthetic TLS
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = 'Stop'
+          Get-Command openssl.exe, python.exe
+          & native_components/MCPHttpTransport/tools/build-msvc-native-tls.ps1 -OpenSslArchive "$env:TLS_INPUTS\openssl.tar.gz" -HttpLibHeader "$env:TLS_INPUTS\httplib.h" -WorkDir "$env:RUNNER_TEMP\roctdown-msvc" -NoAsm
+      - name: Preserve successful QA-only DLL and PE evidence
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        with:
+          name: roctdown-msvc-win64-synthetic-qa-no-asm
+          path: |
+            ${{ runner.temp }}/roctdown-msvc/headers.txt
+            ${{ runner.temp }}/roctdown-msvc/exports.txt
+            ${{ runner.temp }}/roctdown-msvc/imports.txt
+            ${{ runner.temp }}/roctdown-msvc/MCPHttpTransport.sha256.txt
+            ${{ runner.temp }}/roctdown-msvc/native/Release/MCPHttpTransport.dll
+          if-no-files-found: error
+          retention-days: 5

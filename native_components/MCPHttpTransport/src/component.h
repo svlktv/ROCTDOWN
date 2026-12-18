@@ -77,6 +77,7 @@ private:
         eMethodWaitMilliseconds,
         eMethodSendResponseAndWait,
         eMethodSendSSEEventAndWait,
+        eMethodStartQueuedTLS,
         eMethodLast
     };
 
