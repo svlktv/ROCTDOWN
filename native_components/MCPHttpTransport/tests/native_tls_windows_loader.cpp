@@ -14,7 +14,7 @@
 #define main RunSyntheticFixture
 #define GetClassObject GetClassObjectByLoad
 #define DestroyObject DestroyObjectByLoad
-#include "native_abi_tls_smoke_wrapped.cpp"
+#include "native_abi_tls_smoke.cpp"
 #undef main
 #undef GetClassObject
 #undef DestroyObject

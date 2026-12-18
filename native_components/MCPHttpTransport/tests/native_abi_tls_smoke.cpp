@@ -93,4 +93,5 @@ int main(int argc,char** argv) {
         DestroyObject(&c);return 1;
     }
     DestroyObject(&c);
+    return 0;
 }

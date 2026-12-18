@@ -39,13 +39,7 @@ $src = Join-Path $root 'openssl-3.5.10'
 $prefix = Join-Path $root 'openssl-static'
 $out = Join-Path $root 'native'
 $vc = Join-Path $root 'build.cmd'
-$fixture = Join-Path $native 'tests/native_abi_tls_smoke.cpp'
 $loader = Join-Path $native 'tests/native_tls_windows_loader.cpp'
-# Reuse the exact tested source and make its implicit main return explicit when renamed.
-$fixtureSrc = [IO.File]::ReadAllText($fixture)
-if ($fixtureSrc -notmatch '(?s)DestroyObject\(&c\);\s*}$') { throw 'Upstream fixture changed; review smoke wrapper.' }
-$f = [regex]::Replace($fixtureSrc,'(?s)DestroyObject\(&c\);\s*}$',"DestroyObject(&c); return 0;`n}")
-[IO.File]::WriteAllText((Join-Path $root 'native_abi_tls_smoke_wrapped.cpp'),$f,[Text.UTF8Encoding]::new($false))
 @"
 @echo off
 setlocal
