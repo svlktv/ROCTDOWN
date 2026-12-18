@@ -134,10 +134,10 @@ def normal_elements(path):
             d["ver"]=int(d["ver"])
     return elem
 
-def check_roundtrip(expected, actual, original):
+def check_roundtrip(expected, actual, original, *, expected_owner=OWNER):
     base_meta=load(original/"ExternalDataProcessor.json")
     meta=load(actual/"ExternalDataProcessor.json")
-    demand(base_meta["name"]==meta["name"]==OWNER, "Existing processing identity changed")
+    demand(base_meta["name"]==meta["name"]==expected_owner, "Existing processing identity changed")
     base_obj, base_refs, base_copies=owner_parts(base_meta)
     obj, refs, copies=owner_parts(meta)
     demand(obj==base_obj and refs[2:3]==base_refs[2:] and copies[1:len(base_copies)]==base_copies[1:], "Changed default form, owner, or previous copy records")
@@ -218,15 +218,15 @@ def compose(output, profile_repo):
         demand(files_hash(reference)==files_hash(versioned), "Rebuild differs from the exact 20496dc checked-in EPF source")
         pack_checked_forms(reference,profile_repo,output)
 
-def validate_output(output):
-    demand(output.name==OUTPUT_NAME and not output.resolve().is_relative_to(REPO.resolve()),
-           f"Output must be outside checkout and named {OUTPUT_NAME}")
+def validate_output(output, *, expected_name=OUTPUT_NAME):
+    demand(output.name==expected_name and not output.resolve().is_relative_to(REPO.resolve()),
+           f"Output must be outside checkout and named {expected_name}")
     demand(not output.exists(), "Refusing to overwrite an existing artifact")
 
 
-def pack_checked_forms(reference, profile_repo, output):
+def pack_checked_forms(reference, profile_repo, output, *, expected_owner=OWNER, expected_name=OUTPUT_NAME):
     """Add helper forms ONLY after the owning builder has verified its baseline."""
-    validate_output(output)
+    validate_output(output,expected_name=expected_name)
     sys.path[0:0] = [str(REPO/"ordinary-form"),str(REPO/"ordinary-form/review-dialogs"),
                      str(REPO/"ordinary-form/prototypes/anonymization-editor"),
                      str(REPO/"ordinary-form/prototypes/server-ordinary")]
@@ -260,7 +260,7 @@ def pack_checked_forms(reference, profile_repo, output):
         data=artifact.read_bytes()
         demand(data==artifact2.read_bytes(), "Two independent deterministic packing passes differed")
         actual=tmp/"actual"; extract(str(artifact),str(actual),**OPTIONS)
-        result=check_roundtrip(tree,actual,reference)
+        result=check_roundtrip(tree,actual,reference,expected_owner=expected_owner)
         output.parent.mkdir(exist_ok=True,parents=True)
         with output.open("xb") as f: f.write(data)
         # ZIP users have no .git; report the flavor without attributing it to a fake commit.

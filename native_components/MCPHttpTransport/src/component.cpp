@@ -43,6 +43,7 @@ const wchar_t* MCPHttpTransportComponent::method_names_en_[] = {
     L"WaitMilliseconds",
     L"SendResponseAndWait",
     L"SendSSEEventAndWait",
+    L"StartQueuedTLS",
 };
 
 const wchar_t* MCPHttpTransportComponent::method_names_ru_[] = {
@@ -59,6 +60,7 @@ const wchar_t* MCPHttpTransportComponent::method_names_ru_[] = {
     L"ОжидатьМиллисекунды",
     L"ОтправитьОтветИОжидать",
     L"ОтправитьSSEСобытиеИОжидать",
+    L"СтартСОчередьюTLS",
 };
 
 // ============================================================================
@@ -259,6 +261,7 @@ long MCPHttpTransportComponent::GetNParams(const long lMethodNum) {
     switch (lMethodNum) {
         case eMethodStart:            return 2;  // port, bindAddress
         case eMethodStartQueued:      return 2;
+        case eMethodStartQueuedTLS:   return 6;
         case eMethodWaitNextEvent:    return 1;
         case eMethodWaitMilliseconds: return 1;
         case eMethodSendResponseAndWait: return 5;
@@ -281,7 +284,11 @@ bool MCPHttpTransportComponent::GetParamDefValue(const long lMethodNum, const lo
     }
     if ((lMethodNum == eMethodStart || lMethodNum == eMethodStartQueued) && lParamNum == 1) {
         // Default bind address preserves legacy Start(port) behavior
+#if defined(MCPHTTPTRANSPORT_NATIVE_TLS)
+        return SetWStringToVariant(pvarParamDefValue, L"127.0.0.1");
+#else
         return SetWStringToVariant(pvarParamDefValue, L"0.0.0.0");
+#endif
     }
     TV_VT(pvarParamDefValue) = VTYPE_EMPTY;
     return false;
@@ -333,7 +340,13 @@ bool MCPHttpTransportComponent::CallFunction(const long lMethodNum, tVariant* pv
             if (lSizeArray >= 2) {
                 bind_address = WStringToUTF8(GetWStringFromVariant(&paParams[1]));
             }
-            if (bind_address.empty()) bind_address = "0.0.0.0";
+            if (bind_address.empty()) {
+#if defined(MCPHTTPTRANSPORT_NATIVE_TLS)
+                bind_address = "127.0.0.1";
+#else
+                bind_address = "0.0.0.0";
+#endif
+            }
 
             auto callback = [this](const std::string& source, const std::string& event,
                                    const std::string& data) -> bool {
@@ -345,6 +358,27 @@ bool MCPHttpTransportComponent::CallFunction(const long lMethodNum, tVariant* pv
                 : transport_.Start(port, bind_address, callback);
             TV_VT(pvarRetValue) = VTYPE_BOOL;
             TV_BOOL(pvarRetValue) = result;
+            return true;
+        }
+
+        case eMethodStartQueuedTLS: {
+            TV_VT(pvarRetValue) = VTYPE_BOOL;
+            TV_BOOL(pvarRetValue) = false;
+            if (lSizeArray != 6 || !paParams) return false;
+            double port = 0;
+            if (TV_VT(&paParams[0]) == VTYPE_I4) port = TV_I4(&paParams[0]);
+            else if (TV_VT(&paParams[0]) == VTYPE_R8) port = TV_R8(&paParams[0]);
+            else return false;
+            for (int i=1; i<6; ++i) {
+                if (TV_VT(&paParams[i]) != VTYPE_PWSTR || !paParams[i].pwstrVal
+                    || !paParams[i].wstrLen || paParams[i].wstrLen > 4096) return false;
+            }
+            if (!std::isfinite(port) || port < 1024 || port > 65535 || port != std::trunc(port)) return true;
+            const auto arg = [this, paParams](int i) {
+                return WStringToUTF8(GetWStringFromVariant(&paParams[i]));
+            };
+            TV_BOOL(pvarRetValue) = transport_.StartQueuedTLS(static_cast<int>(port),
+                arg(1), arg(2), arg(3), arg(4), arg(5));
             return true;
         }
 

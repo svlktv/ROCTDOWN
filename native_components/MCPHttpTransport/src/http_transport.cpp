@@ -4,6 +4,9 @@
 // Define before including httplib
 #define CPPHTTPLIB_NO_EXCEPTIONS
 #include "httplib.h"
+#if defined(MCPHTTPTRANSPORT_NATIVE_TLS)
+#include "native_tls.h"
+#endif
 
 #include <sstream>
 #include <random>
@@ -30,6 +33,22 @@
 
 namespace mcp {
 
+bool HttpTransport::StartQueuedTLS(int port, const std::string& bind_address,
+                                   const std::string& authority, const std::string& cert_path,
+                                   const std::string& key_path, const std::string& bearer) {
+#if defined(MCPHTTPTRANSPORT_NATIVE_TLS)
+    std::lock_guard<std::mutex> lock(lifecycle_mutex_);
+    if (running_.load()) return false;
+    auto tls = BuildNativeTLS(port, bind_address, authority, cert_path, key_path, bearer);
+    if (!tls) return false; // no fallback to plaintext
+    return StartLocked(port, bind_address, {}, true, std::move(tls));
+#else
+    (void)port; (void)bind_address; (void)authority; (void)cert_path; (void)key_path; (void)bearer;
+    return false;
+#endif
+}
+
+
 HttpTransport::HttpTransport() = default;
 
 HttpTransport::~HttpTransport() {
@@ -51,8 +70,12 @@ std::string HttpTransport::WaitNextEvent(int timeout_ms) {
 }
 
 bool HttpTransport::StartLocked(int port, const std::string& bind_address,
-                                ExternalEventCallback callback, bool queued) {
+                                ExternalEventCallback callback, bool queued, std::unique_ptr<httplib::Server> tls) {
     if (running_.load()) return false;
+#if defined(MCPHTTPTRANSPORT_NATIVE_TLS)
+    // The opt-in secure build never exposes the legacy plaintext dispatcher to the network.
+    if (!tls && bind_address != "127.0.0.1") return false;
+#endif
     StopLocked(); // also join a listener that ended unexpectedly
 
     event_callback_ = std::move(callback);
@@ -61,7 +84,8 @@ bool HttpTransport::StartLocked(int port, const std::string& bind_address,
     port_ = port;
     stopped_.store(false);
 
-    server_ = std::make_unique<httplib::Server>();
+    secure_ = static_cast<bool>(tls);
+    server_ = secure_ ? std::move(tls) : std::make_unique<httplib::Server>();
 
     // POST /mcp — MCP Streamable HTTP (accepts /mcp and /mcp/)
     server_->Post(R"(/mcp/?)", [this](const httplib::Request& req, httplib::Response& res) {
@@ -156,6 +180,7 @@ bool HttpTransport::StopLocked() {
     }
 
     server_.reset();
+    secure_ = false;
     running_.store(false);
     return true;
 }
@@ -316,7 +341,7 @@ void HttpTransport::HandleMCPGet(const httplib::Request& req, httplib::Response&
     if (!pending) return;
 
     // Detect legacy SSE: if none of the Streamable HTTP headers are present → legacy
-    bool is_legacy = !req.has_header("mcp-session-id") &&
+    bool is_legacy = !secure_ && !req.has_header("mcp-session-id") &&
                      !req.has_header("mcp-protocol-version") &&
                      !req.has_header("last-event-id");
 
@@ -878,13 +903,15 @@ std::string HttpTransport::QueryToJson(const httplib::Request& req) {
     return ss.str();
 }
 
-std::string HttpTransport::HeadersToJson(const httplib::Request& req) {
+std::string HttpTransport::HeadersToJson(const httplib::Request& req) const {
     // Deduplicate: for multimap, take the last value per key (lowercase)
     std::map<std::string, std::string> deduped;
     for (auto& [key, value] : req.headers) {
         std::string lower_key = key;
         std::transform(lower_key.begin(), lower_key.end(), lower_key.begin(),
                        [](unsigned char c) { return static_cast<char>(std::tolower(c)); });
+        if (secure_ && (lower_key == "authorization" || lower_key == "proxy-authorization" || lower_key == "cookie"))
+            continue;
         deduped[lower_key] = value;
     }
 

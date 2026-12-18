@@ -35,6 +35,9 @@ public:
     // or a concrete interface IPv4). Empty bind_address is treated as "0.0.0.0".
     bool Start(int port, const std::string& bind_address, ExternalEventCallback callback);
     bool StartQueued(int port, const std::string& bind_address);
+    bool StartQueuedTLS(int port, const std::string& bind_address,
+                        const std::string& authority, const std::string& cert_path,
+                        const std::string& key_path, const std::string& bearer);
     // timeout_ms is validated by Native API; callers must use [0, MaxWaitMs].
     std::string WaitNextEvent(int timeout_ms);
 
@@ -73,7 +76,10 @@ public:
 #endif
 
 private:
-    bool StartLocked(int port, const std::string& bind_address, ExternalEventCallback callback, bool queued);
+    bool StartLocked(int port, const std::string& bind_address, ExternalEventCallback callback, bool queued,
+                     std::unique_ptr<httplib::Server> tls = {});
+    // Set before launching HTTP threads, cleared after joining them.
+    bool secure_ = false;
     bool StopLocked();
     bool Deliver(const std::string& kind, const std::shared_ptr<PendingRequest>& request);
     void NotifyClosed(const std::string& id);
@@ -100,7 +106,7 @@ private:
     static std::string QueryToJson(const httplib::Request& req);
 
     // Helper: parse headers to JSON with lowercase keys
-    static std::string HeadersToJson(const httplib::Request& req);
+    std::string HeadersToJson(const httplib::Request& req) const;
 
     // Helper: apply headers from JSON to httplib::Response
     static void ApplyHeaders(httplib::Response& res, const std::string& headers_json);
