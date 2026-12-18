@@ -16,6 +16,14 @@ jobs:
         uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
         with:
           persist-credentials: false
+      - name: Early Windows fixture compatibility preflight
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = 'Stop'
+          $fixture = Join-Path $env:RUNNER_TEMP 'native-tls-fixtures'
+          python.exe native_components/MCPHttpTransport/tests/native_tls_windows_preflight.py $fixture
+          if ($LASTEXITCODE -ne 0) { throw 'TLS fixture policy failed on Windows.' }
+          "ROCTDOWN_TLS_FIXTURE_ROOT=$fixture" | Out-File $env:GITHUB_ENV -Append -Encoding utf8
       - name: Fetch and verify exact build inputs
         shell: pwsh
         run: |

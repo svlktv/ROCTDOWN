@@ -51,7 +51,7 @@ cd /d "$src" || exit /b 1
 nmake /nologo build_libs || exit /b 1
 nmake /nologo install_dev || exit /b 1
 cd /d "$root" || exit /b 1
-"$cmake" -S "$native" -B "$out" -G "Visual Studio 17 2022" -A x64 -DCMAKE_CXX_FLAGS="/D_WIN32_WINNT=0x0A00" -DMCPHTTPTRANSPORT_NATIVE_TLS=ON -DMCPHTTPTRANSPORT_TLS_HTTPLIB_HEADER="$header" -DOPENSSL_ROOT_DIR="$prefix" || exit /b 1
+"$cmake" -S "$native" -B "$out" -G "Visual Studio 17 2022" -A x64 -DCMAKE_CXX_FLAGS="/D_WIN32_WINNT=0x0A00 /EHsc" -DMCPHTTPTRANSPORT_NATIVE_TLS=ON -DMCPHTTPTRANSPORT_TLS_HTTPLIB_HEADER="$header" -DOPENSSL_ROOT_DIR="$prefix" || exit /b 1
 "$cmake" --build "$out" --config Release --parallel 3 || exit /b 1
 cl.exe /nologo /std:c++17 /MT /EHsc /O2 /utf-8 /W3 /D_WINDOWS /DWIN32_LEAN_AND_MEAN /DNOMINMAX /I"$root" /I"$native\include" /I"$native\src" "$loader" /Fe:"$out\Release\roctdown_tls_windows_loader.exe" || exit /b 1
 dumpbin.exe /headers "$out\Release\MCPHttpTransport.dll" > "$root\headers.txt" || exit /b 1
@@ -84,8 +84,8 @@ if ((($exports | Sort-Object) -join ',') -cne 'DestroyObject,GetClassNames,GetCl
 $test = Join-Path $out 'Release/roctdown_tls_windows_loader.exe'
 & $test --check-load
 if ($LASTEXITCODE -ne 0) { throw 'Win64 NativeAPI load, interface or unload test failed.' }
-$fixtureRoot = Join-Path $root 'tls-fixtures'
-$null = New-Item -ItemType Directory -Path $fixtureRoot
+$fixtureRoot = if ($env:ROCTDOWN_TLS_FIXTURE_ROOT) { $env:ROCTDOWN_TLS_FIXTURE_ROOT } else { Join-Path $root 'tls-fixtures' }
+$null = New-Item -ItemType Directory -Path $fixtureRoot -Force
 for ($item=Get-Item -LiteralPath $fixtureRoot; $null -ne $item; $item=$item.Parent) {
     if (($item.Attributes -band [IO.FileAttributes]::ReparsePoint) -ne 0) { throw 'Synthetic fixture directory has a reparse ancestor.' }
 }
